@@ -30,7 +30,9 @@ Open http://localhost:5173. It starts in demo mode.
 
 1. Create a free project at [supabase.com](https://supabase.com).
 2. **Create the tables:** Dashboard → **SQL Editor** → New query → paste everything from
-   `supabase/migrations/20261205000000_init.sql` → **Run**.
+   `supabase/migrations/20261205000000_init.sql` → **Run**. Then do the same with
+   `supabase/migrations/20261205010000_projects_v2.sql` (project psychology, target locations,
+   assigned agents and custom agents).
 3. **Add your team's emails** (only these people can see agency data):
    ```sql
    insert into public.team_members (email, full_name, role) values
@@ -54,7 +56,14 @@ Open http://localhost:5173. It starts in demo mode.
 > The anon key is safe in the browser; row level security protects the data.
 > **Never** put the `service_role` key or any AI API key in the React app.
 
-## 3. Deploy for free (Cloudflare Pages)
+## 3. Deploy
+
+**Vercel:** import the repo in Vercel (framework: Vite). If you connect Supabase through the
+Vercel integration, the app automatically uses the `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` variables it creates. `vercel.json` makes page refreshes work.
+Note: Vercel's free Hobby plan is for non-commercial use.
+
+### Free alternative: Cloudflare Pages
 
 1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → Create → **Pages** → Connect to Git.
 2. Pick this private repository (`ai-agency`).
@@ -87,7 +96,24 @@ Now **Agents → Give an agent a task** calls the real model, and the result app
 
 > Use a **paid** AI API plan for real client data. Free AI tiers may use your data for training.
 
-## 5. Project structure
+## 5. What a project holds
+
+Each client can have several projects. Every project stores:
+
+- **Basics:** name, status, start date, monthly budget, goal, main KPI, target audience
+- **Services:** Google Ads, AI SEO, Content, Meta Ads, Website
+- **Target locations:** any of the client's locations (add new ones right inside the project form)
+- **Assigned agents:** pick agents by department, or click *Suggest for selected services*
+- **Audience psychology:** pain points, desires, fears, objections, trust signals and buying triggers,
+  each with its source (reviews, calls, search queries… or "Assumption")
+
+When you run an agent on a project (*Run agent* on the project card), the agent receives the
+project's services, target locations, KPI and psychology points as context.
+
+You can also **add your own agents** on the Agents page (role, nickname, department, who they
+report to, autonomy). They are saved in the `custom_agents` table.
+
+## 6. Project structure
 
 ```
 src/
@@ -109,7 +135,7 @@ supabase/
 .github/workflows/   ← CI build + optional daily scheduled agent run
 ```
 
-## 6. Adding more functionality
+## 7. Adding more functionality
 
 | You want to add… | Do this |
 |---|---|
@@ -120,14 +146,14 @@ supabase/
 | **A new table** | Add a new SQL file in `supabase/migrations/` (copy the RLS policy pattern) and run it in the SQL Editor. |
 | **Daily scheduled runs** | Set repo secrets `SUPABASE_FUNCTIONS_URL` (`https://xxxx.supabase.co/functions/v1`) and `CRON_SECRET`, run `supabase secrets set CRON_SECRET=same-value`, then set repo variable `ENABLE_DAILY_RUN=true`. |
 
-## 7. Agent names
+## 8. Agent names
 
 Agents have a fixed technical `id`, a neutral `roleTitle`, and an internal nickname `displayName`.
 Use **Settings → Show agent nicknames** to switch to neutral role names before screen-sharing
 with clients. The nicknames are for internal use only; don't use them in client reports,
 the client portal or marketing.
 
-## 8. Roadmap
+## 9. Roadmap
 
 - [ ] GA4 + Search Console connectors (read-only) feeding the Analytics agent
 - [ ] Google Ads search terms → Friday's negative keyword suggestions with real data

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Send } from 'lucide-react'
-import { AGENTS, AUTONOMY_LABELS, DEPARTMENTS, getAgent, type AgentDefinition, type Department } from '../../config/agents'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, Send, Trash2 } from 'lucide-react'
+import { AUTONOMY_LABELS, DEPARTMENTS, type AgentDefinition, type AutonomyLevel, type Department } from '../../config/agents'
+import { useAgents } from '../../lib/agents'
 import { usePreferences } from '../../lib/preferences'
 import { api, runAgent } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
@@ -20,29 +21,35 @@ const DEPT_COLORS: Record<string, string> = {
 
 export default function AgentsPage() {
   const { useNicknames, setUseNicknames } = usePreferences()
-  const [filter, setFilter] = useState<'all' | 'active'>('all')
+  const { agents } = useAgents()
+  const [filter, setFilter] = useState<'all' | 'active' | 'custom'>('all')
+  const [showAdd, setShowAdd] = useState(false)
 
   const depts = Object.keys(DEPARTMENTS) as Department[]
-  const visible = AGENTS.filter((a) => filter === 'all' || a.status === 'active')
+  const visible = agents.filter((a) => (filter === 'all' ? true : filter === 'active' ? a.status === 'active' : a.custom))
 
   return (
     <>
       <PageHeader
         title="Agents"
-        subtitle={`${AGENTS.length} agent roles across ${depts.length} groups. Defined in src/config/agents.ts.`}
+        subtitle={`${agents.length} agents across ${depts.length} groups.`}
         actions={
           <>
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input type="checkbox" checked={useNicknames} onChange={(e) => setUseNicknames(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
               Show nicknames
             </label>
-            <select className="input w-auto" value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'active')} aria-label="Filter agents">
+            <select className="input w-auto" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Filter agents">
               <option value="all">All agents</option>
               <option value="active">Active only</option>
+              <option value="custom">Added by your team</option>
             </select>
+            <button className="btn-primary" onClick={() => setShowAdd((v) => !v)}><Plus className="h-4 w-4" /> Add agent</button>
           </>
         }
       />
+
+      {showAdd && <AddAgentForm onDone={() => setShowAdd(false)} />}
 
       <AssignTask />
 
@@ -59,18 +66,21 @@ export default function AgentsPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {list.map((a) => (
-                  <AgentCard key={a.id} agent={a} color={DEPT_COLORS[meta.color]} useNicknames={useNicknames} />
+                  <AgentCard key={a.id} agent={a} color={DEPT_COLORS[meta.color]} />
                 ))}
               </div>
             </section>
           )
         })}
+        {visible.length === 0 && <p className="text-sm text-slate-500">No agents match this filter.</p>}
       </div>
     </>
   )
 }
 
-function AgentCard({ agent, color, useNicknames }: { agent: AgentDefinition; color: string; useNicknames: boolean }) {
+function AgentCard({ agent, color }: { agent: AgentDefinition; color: string }) {
+  const { useNicknames } = usePreferences()
+  const { getAgent, removeAgent } = useAgents()
   const boss = agent.reportsTo ? getAgent(agent.reportsTo) : null
   const title = useNicknames ? agent.displayName : agent.roleTitle
   return (
@@ -82,8 +92,8 @@ function AgentCard({ agent, color, useNicknames }: { agent: AgentDefinition; col
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate font-medium">{title}</p>
-            <span className={`badge ${agent.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-              {agent.status}
+            <span className={`badge ${agent.custom ? 'bg-indigo-50 text-indigo-700' : agent.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+              {agent.custom ? 'custom' : agent.status}
             </span>
           </div>
           {useNicknames && <p className="text-xs text-slate-500">{agent.roleTitle}</p>}
@@ -95,33 +105,131 @@ function AgentCard({ agent, color, useNicknames }: { agent: AgentDefinition; col
         {boss && <div className="flex gap-1"><dt className="font-medium text-slate-600">Reports to:</dt><dd>{useNicknames ? boss.displayName : boss.roleTitle}</dd></div>}
         {agent.connectors.length > 0 && <div className="flex gap-1"><dt className="font-medium text-slate-600">Data:</dt><dd>{agent.connectors.join(', ')}</dd></div>}
       </dl>
+      {agent.custom && (
+        <button
+          className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
+          onClick={async () => { if (window.confirm(`Remove agent ${title}?`)) await removeAgent(agent.id) }}
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Remove agent
+        </button>
+      )}
     </article>
   )
 }
 
-function AssignTask() {
-  const navigate = useNavigate()
-  const { user } = useAuth()
+function AddAgentForm({ onDone }: { onDone: () => void }) {
+  const { agents, addAgent } = useAgents()
   const { useNicknames } = usePreferences()
-  const { data: clients } = useAsync(() => api.clients.list())
-  const active = AGENTS.filter((a) => a.status === 'active')
-  const [agentId, setAgentId] = useState(active[0]?.id ?? '')
-  const [clientId, setClientId] = useState('')
-  const [instruction, setInstruction] = useState('')
+  const { user } = useAuth()
+  const [displayName, setDisplayName] = useState('')
+  const [roleTitle, setRoleTitle] = useState('')
+  const [department, setDepartment] = useState<Department>('shared')
+  const [reportsTo, setReportsTo] = useState('agency-orchestrator')
+  const [autonomy, setAutonomy] = useState<AutonomyLevel>(2)
+  const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!instruction.trim()) {
-      setError('Describe what the agent should do.')
-      return
-    }
+    if (!roleTitle.trim()) return setError('Enter the role, e.g. "Email marketing".')
+    if (!description.trim()) return setError('Describe what this agent does.')
     setBusy(true)
     try {
-      await runAgent(agentId, clientId || null, instruction.trim())
-      const a = getAgent(agentId)
-      await api.activity.log(user?.fullName ?? 'Team', `Assigned "${instruction.trim().slice(0, 60)}" to ${a ? (useNicknames ? a.displayName : a.roleTitle) : agentId}`)
+      const a = await addAgent({
+        display_name: displayName.trim() || roleTitle.trim(),
+        role_title: roleTitle.trim(),
+        department,
+        reports_to: reportsTo || null,
+        description: description.trim(),
+        autonomy,
+      })
+      await api.activity.log(user?.fullName ?? 'Team', `Added a new agent: ${a.displayName} (${a.roleTitle})`)
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add the agent. Has the v2 database migration been run?')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="card mb-6 p-5" noValidate>
+      <h2 className="font-semibold">Add a new agent</h2>
+      <p className="mt-0.5 text-sm text-slate-500">It joins the team right away and can be assigned to projects.</p>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div>
+          <label className="label" htmlFor="a-role">Role *</label>
+          <input id="a-role" className="input" placeholder="e.g. Email marketing" value={roleTitle} onChange={(e) => { setRoleTitle(e.target.value); setError(null) }} />
+        </div>
+        <div>
+          <label className="label" htmlFor="a-nick">Nickname</label>
+          <input id="a-nick" className="input" placeholder="e.g. Ant-Man (internal only)" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="a-dept">Department</label>
+          <select id="a-dept" className="input" value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
+            {(Object.keys(DEPARTMENTS) as Department[]).map((d) => <option key={d} value={d}>{DEPARTMENTS[d].label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="a-boss">Reports to</label>
+          <select id="a-boss" className="input" value={reportsTo} onChange={(e) => setReportsTo(e.target.value)}>
+            <option value="">Nobody (top level)</option>
+            {agents.map((a) => <option key={a.id} value={a.id}>{useNicknames ? `${a.displayName} (${a.roleTitle})` : a.roleTitle}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="a-auto">Autonomy</label>
+          <select id="a-auto" className="input" value={autonomy} onChange={(e) => setAutonomy(Number(e.target.value) as AutonomyLevel)}>
+            {([1, 2, 3, 4] as AutonomyLevel[]).map((n) => <option key={n} value={n}>{n}. {AUTONOMY_LABELS[n]}</option>)}
+          </select>
+        </div>
+        <div className="md:col-span-3">
+          <label className="label" htmlFor="a-desc">What does it do? *</label>
+          <textarea id="a-desc" rows={2} className="input" placeholder="e.g. Writes and schedules monthly email newsletters for each client." value={description} onChange={(e) => { setDescription(e.target.value); setError(null) }} />
+        </div>
+      </div>
+      <div className="mt-3"><ErrorNote message={error} /></div>
+      <div className="mt-4 flex gap-2">
+        <button className="btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add agent'}</button>
+        <button type="button" className="btn-secondary" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
+  )
+}
+
+function AssignTask() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const { user } = useAuth()
+  const { useNicknames } = usePreferences()
+  const { agents, getAgent, nameOf } = useAgents()
+  const { data } = useAsync(async () => {
+    const [clients, projects] = await Promise.all([api.clients.list(), api.projects.list()])
+    return { clients, projects }
+  })
+  const [clientId, setClientId] = useState(params.get('client') ?? '')
+  const [projectId, setProjectId] = useState(params.get('project') ?? '')
+  const [agentId, setAgentId] = useState('')
+  const [instruction, setInstruction] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const clientProjects = data?.projects.filter((p) => p.client_id === clientId) ?? []
+  const project = clientProjects.find((p) => p.id === projectId)
+  // When a project is chosen, offer its assigned agents first.
+  const choices = agents.filter((a) => (a.status === 'active' || a.custom) && (!project || project.agent_ids.includes(a.id)))
+  const selectedAgent = choices.find((a) => a.id === agentId) ?? choices[0]
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selectedAgent) return setError(project ? 'This project has no active agents assigned. Edit the project to add some.' : 'No active agents available.')
+    if (!instruction.trim()) return setError('Describe what the agent should do.')
+    setBusy(true)
+    try {
+      const a = getAgent(selectedAgent.id)
+      await runAgent(selectedAgent.id, clientId || null, instruction.trim(), a ? { roleTitle: a.roleTitle, description: a.description } : undefined, projectId || null)
+      await api.activity.log(user?.fullName ?? 'Team', `Assigned "${instruction.trim().slice(0, 60)}" to ${nameOf(selectedAgent.id)}`)
       navigate('/approvals')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The agent could not run.')
@@ -133,30 +241,40 @@ function AssignTask() {
   return (
     <form onSubmit={submit} className="card mb-8 p-5" noValidate>
       <h2 className="font-semibold">Give an agent a task</h2>
-      <p className="mt-0.5 text-sm text-slate-500">The result lands in Approvals for a human to review.</p>
-      <div className="mt-4 grid gap-4 md:grid-cols-4">
+      <p className="mt-0.5 text-sm text-slate-500">
+        Pick a project to give the agent its services, target locations and audience psychology. The result lands in Approvals.
+      </p>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div>
+          <label className="label" htmlFor="t-client">Client</label>
+          <select id="t-client" className="input" value={clientId} onChange={(e) => { setClientId(e.target.value); setProjectId('') }}>
+            <option value="">Agency-wide</option>
+            {data?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="t-project">Project</label>
+          <select id="t-project" className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)} disabled={!clientId}>
+            <option value="">{clientId ? 'All projects' : 'Choose a client first'}</option>
+            {clientProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
         <div>
           <label className="label" htmlFor="t-agent">Agent</label>
-          <select id="t-agent" className="input" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-            {active.map((a) => (
+          <select id="t-agent" className="input" value={selectedAgent?.id ?? ''} onChange={(e) => setAgentId(e.target.value)}>
+            {choices.length === 0 && <option value="">No active agents on this project</option>}
+            {choices.map((a) => (
               <option key={a.id} value={a.id}>{useNicknames ? `${a.displayName} (${a.roleTitle})` : a.roleTitle}</option>
             ))}
           </select>
         </div>
-        <div>
-          <label className="label" htmlFor="t-client">Client</label>
-          <select id="t-client" className="input" value={clientId} onChange={(e) => setClientId(e.target.value)}>
-            <option value="">Agency-wide</option>
-            {clients?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-3">
           <label className="label" htmlFor="t-instr">Instruction</label>
           <div className="flex gap-2">
             <input
               id="t-instr"
               className="input"
-              placeholder="e.g. Review last week's search terms"
+              placeholder="e.g. Write 5 ad headlines that answer the main objection"
               value={instruction}
               onChange={(e) => { setInstruction(e.target.value); setError(null) }}
             />

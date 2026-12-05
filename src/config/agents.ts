@@ -26,6 +26,8 @@ export interface AgentDefinition {
   skills: string[]
   connectors: string[]
   status: 'active' | 'planned'
+  /** true for agents created in the dashboard */
+  custom?: boolean
 }
 
 export const DEPARTMENTS: Record<Department, { label: string; theme: string; color: string }> = {
@@ -413,4 +415,13 @@ export const agentName = (id: string, useNicknames: boolean) => {
   const a = getAgent(id)
   if (!a) return id
   return useNicknames ? a.displayName : a.roleTitle
+}
+
+/** Which agents usually work on each service – used to pre-select agents for a new project. */
+export const SERVICE_AGENTS: Record<string, string[]> = {
+  google_ads: ['google-ads-manager', 'keyword-research', 'search-terms', 'ad-copy', 'bids-budget', 'tracking-qa'],
+  seo: ['seo-manager', 'technical-seo', 'on-page', 'local-gbp', 'ai-search', 'rank-tracking'],
+  content: ['content-manager', 'content-briefs', 'writer', 'editor', 'social-copy', 'brand-check'],
+  meta_ads: ['meta-ads-manager', 'social-copy'],
+  web: ['web-dev', 'technical-seo'],
 }

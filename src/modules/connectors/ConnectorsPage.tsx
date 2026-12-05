@@ -1,11 +1,12 @@
 import { ExternalLink } from 'lucide-react'
 import { CONNECTORS } from '../../config/connectors'
-import { AGENTS } from '../../config/agents'
+import { useAgents } from '../../lib/agents'
 import { usePreferences } from '../../lib/preferences'
 import { PageHeader } from '../../components/ui'
 
 export default function ConnectorsPage() {
   const { useNicknames } = usePreferences()
+  const { agents } = useAgents()
   return (
     <>
       <PageHeader
@@ -14,7 +15,7 @@ export default function ConnectorsPage() {
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {CONNECTORS.map((c) => {
-          const users = AGENTS.filter((a) => a.connectors.includes(c.id))
+          const users = agents.filter((a) => a.connectors.includes(c.id))
           return (
             <article key={c.id} className="card flex flex-col p-5">
               <div className="flex items-start justify-between gap-2">

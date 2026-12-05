@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ExternalLink, MapPin, Plus, Trash2 } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ExternalLink, MapPin, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
-import { SERVICE_LABELS, type ClientStatus, type ServiceType } from '../../lib/types'
+import { PSYCHOLOGY_LABELS, SERVICE_LABELS, type ClientStatus, type Location, type Project, type PsychologyCategory } from '../../lib/types'
+import { useAgents } from '../../lib/agents'
+import ProjectEditor from './ProjectEditor'
 import { EmptyState, ErrorNote, PageHeader, Spinner } from '../../components/ui'
 import { formatINR } from '../../lib/format'
 
@@ -204,7 +206,7 @@ function ClientDetail({ clientId, name, industry, website, status, onStatusChang
 
       {data && (
         <>
-          <ProjectsSection clientId={clientId} projects={data.projects} onChange={reload} />
+          <ProjectsSection clientId={clientId} clientName={name} projects={data.projects} locations={data.locations} onChange={reload} />
           <LocationsSection clientId={clientId} locations={data.locations} onChange={reload} />
         </>
       )}
@@ -212,106 +214,171 @@ function ClientDetail({ clientId, name, industry, website, status, onStatusChang
   )
 }
 
-function ProjectsSection({ clientId, projects, onChange }: { clientId: string; projects: Awaited<ReturnType<typeof api.projects.list>>; onChange: () => void }) {
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [goal, setGoal] = useState('')
-  const [budget, setBudget] = useState('')
-  const [services, setServices] = useState<ServiceType[]>(['google_ads'])
-  const [error, setError] = useState<string | null>(null)
+function ProjectsSection({ clientId, clientName, projects, locations, onChange }: {
+  clientId: string
+  clientName: string
+  projects: Project[]
+  locations: Location[]
+  onChange: () => void
+}) {
+  const { user } = useAuth()
+  const [editing, setEditing] = useState<'new' | string | null>(null)
 
-  const toggle = (s: ServiceType) => setServices((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]))
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return setError('Enter a project name.')
-    if (services.length === 0) return setError('Pick at least one service.')
-    const amount = Number(budget || 0)
-    if (Number.isNaN(amount) || amount < 0) return setError('Budget must be a positive number.')
-    try {
-      await api.projects.create({ client_id: clientId, name: name.trim(), goal: goal.trim(), monthly_budget: amount, services })
-      setOpen(false); setName(''); setGoal(''); setBudget(''); setError(null)
-      onChange()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save project.')
-    }
+  const addLocation = async (city: string, region: string) => {
+    const loc = await api.locations.create({ client_id: clientId, city, region, gbp_profile: '' })
+    onChange()
+    return loc
   }
 
   return (
     <section className="card">
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
         <h3 className="font-semibold">Projects</h3>
-        <button className="btn-secondary" onClick={() => setOpen((v) => !v)}><Plus className="h-4 w-4" /> Add project</button>
+        {editing !== 'new' && (
+          <button className="btn-secondary" onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> Add project</button>
+        )}
       </div>
 
-      {open && (
-        <form onSubmit={submit} className="grid gap-4 border-b border-slate-100 p-5 sm:grid-cols-2" noValidate>
-          <div>
-            <label className="label" htmlFor="p-name">Project name *</label>
-            <input id="p-name" className="input" value={name} onChange={(e) => { setName(e.target.value); setError(null) }} />
-          </div>
-          <div>
-            <label className="label" htmlFor="p-budget">Monthly budget (₹)</label>
-            <input id="p-budget" className="input" inputMode="numeric" value={budget} onChange={(e) => { setBudget(e.target.value); setError(null) }} />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="label" htmlFor="p-goal">Goal</label>
-            <input id="p-goal" className="input" placeholder="e.g. 30% more bookings in Pune" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          </div>
-          <fieldset className="sm:col-span-2">
-            <legend className="label">Services *</legend>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(SERVICE_LABELS) as ServiceType[]).map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  onClick={() => { toggle(s); setError(null) }}
-                  className={`badge cursor-pointer border px-3 py-1 ${services.includes(s) ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}
-                  aria-pressed={services.includes(s)}
-                >
-                  {SERVICE_LABELS[s]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <div className="sm:col-span-2"><ErrorNote message={error} /></div>
-          <div className="flex gap-2 sm:col-span-2">
-            <button className="btn-primary">Save project</button>
-            <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
-          </div>
-        </form>
+      {editing === 'new' && (
+        <ProjectEditor
+          clientId={clientId}
+          locations={locations}
+          onAddLocation={addLocation}
+          onCancel={() => setEditing(null)}
+          onSave={async (input) => {
+            await api.projects.create(input)
+            await api.activity.log(user?.fullName ?? 'Team', `Created project ${input.name} for ${clientName}`)
+            setEditing(null)
+            onChange()
+          }}
+        />
       )}
 
-      {projects.length === 0 ? (
+      {projects.length === 0 && editing !== 'new' ? (
         <p className="px-5 py-6 text-sm text-slate-500">No projects yet.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
-          {projects.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-              <div className="min-w-0">
-                <p className="text-sm font-medium">{p.name}</p>
-                {p.goal && <p className="mt-0.5 text-sm text-slate-500">{p.goal}</p>}
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {p.services.map((s) => (
-                    <span key={s} className="badge bg-slate-100 text-slate-700">{SERVICE_LABELS[s] ?? s}</span>
-                  ))}
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-slate-600">{formatINR(p.monthly_budget)}/mo</span>
-                <button
-                  className="p-1 text-slate-400 hover:text-red-600"
-                  aria-label={`Delete project ${p.name}`}
-                  onClick={async () => { if (window.confirm(`Delete project ${p.name}?`)) { await api.projects.remove(p.id); onChange() } }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
+          {projects.map((p) =>
+            editing === p.id ? (
+              <li key={p.id}>
+                <ProjectEditor
+                  clientId={clientId}
+                  locations={locations}
+                  initial={p}
+                  onAddLocation={addLocation}
+                  onCancel={() => setEditing(null)}
+                  onSave={async (input) => {
+                    await api.projects.update(p.id, input)
+                    await api.activity.log(user?.fullName ?? 'Team', `Updated project ${input.name}`)
+                    setEditing(null)
+                    onChange()
+                  }}
+                />
+              </li>
+            ) : (
+              <ProjectCard
+                key={p.id}
+                project={p}
+                clientId={clientId}
+                locations={locations}
+                onEdit={() => setEditing(p.id)}
+                onDelete={async () => {
+                  if (!window.confirm(`Delete project ${p.name}?`)) return
+                  await api.projects.remove(p.id)
+                  onChange()
+                }}
+              />
+            ),
+          )}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function ProjectCard({ project: p, clientId, locations, onEdit, onDelete }: {
+  project: Project
+  clientId: string
+  locations: Location[]
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const { nameOf } = useAgents()
+  const [showPsych, setShowPsych] = useState(false)
+  const targetLocs = locations.filter((l) => p.target_location_ids.includes(l.id))
+  const counts = (Object.keys(PSYCHOLOGY_LABELS) as PsychologyCategory[])
+    .map((c) => ({ c, n: p.psychology.filter((x) => x.category === c).length }))
+    .filter((x) => x.n > 0)
+
+  return (
+    <li className="px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{p.name}</p>
+            <span className={`badge ${p.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{p.status}</span>
+          </div>
+          {p.goal && <p className="mt-0.5 text-sm text-slate-600">{p.goal}</p>}
+          <p className="mt-0.5 text-xs text-slate-500">
+            {formatINR(p.monthly_budget)}/mo{p.kpi && ` · KPI: ${p.kpi}`}{p.start_date && ` · since ${p.start_date}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Link to={`/agents?client=${clientId}&project=${p.id}`} className="btn-secondary px-2.5 py-1.5 text-xs" title="Give an agent a task for this project">
+            <Send className="h-3.5 w-3.5" /> Run agent
+          </Link>
+          <button className="p-1.5 text-slate-400 hover:text-indigo-600" aria-label={`Edit project ${p.name}`} onClick={onEdit}><Pencil className="h-4 w-4" /></button>
+          <button className="p-1.5 text-slate-400 hover:text-red-600" aria-label={`Delete project ${p.name}`} onClick={onDelete}><Trash2 className="h-4 w-4" /></button>
+        </div>
+      </div>
+
+      <dl className="mt-3 space-y-2 text-sm">
+        <Row label="Services">
+          {p.services.map((s) => <span key={s} className="badge bg-slate-100 text-slate-700">{SERVICE_LABELS[s] ?? s}</span>)}
+        </Row>
+        <Row label="Locations">
+          {targetLocs.length === 0 ? <span className="text-xs text-slate-400">None selected</span> :
+            targetLocs.map((l) => <span key={l.id} className="badge bg-sky-50 text-sky-700"><MapPin className="mr-1 h-3 w-3" />{l.city}</span>)}
+        </Row>
+        <Row label="Agents">
+          {p.agent_ids.length === 0 ? <span className="text-xs text-slate-400">None assigned</span> :
+            p.agent_ids.map((id) => <span key={id} className="badge bg-indigo-50 text-indigo-700">{nameOf(id)}</span>)}
+        </Row>
+        {p.target_audience && <Row label="Audience"><span className="text-slate-700">{p.target_audience}</span></Row>}
+        <Row label="Psychology">
+          {p.psychology.length === 0 ? <span className="text-xs text-slate-400">No insights yet. Edit the project to add them.</span> : (
+            <>
+              {counts.map(({ c, n }) => (
+                <span key={c} className={`badge border ${PSYCHOLOGY_LABELS[c].style}`}>{n} {PSYCHOLOGY_LABELS[c].label.toLowerCase()}{n > 1 ? 's' : ''}</span>
+              ))}
+              <button className="text-xs font-medium text-indigo-600 hover:underline" onClick={() => setShowPsych((v) => !v)}>
+                {showPsych ? 'Hide' : 'Show'}
+              </button>
+            </>
+          )}
+        </Row>
+      </dl>
+
+      {showPsych && (
+        <ul className="mt-3 space-y-1.5 rounded-lg bg-slate-50 p-3">
+          {p.psychology.map((x) => (
+            <li key={x.id} className="flex items-start gap-2 text-sm">
+              <span className={`badge shrink-0 border ${PSYCHOLOGY_LABELS[x.category].style}`}>{PSYCHOLOGY_LABELS[x.category].label}</span>
+              <span>{x.text} <span className="text-xs text-slate-500">({x.source})</span></span>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </li>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <dt className="w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500 pt-0.5">{label}</dt>
+      <dd className="flex flex-wrap items-center gap-1.5">{children}</dd>
+    </div>
   )
 }
 

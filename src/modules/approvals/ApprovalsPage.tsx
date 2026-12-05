@@ -3,8 +3,7 @@ import { Check, X } from 'lucide-react'
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
-import { usePreferences } from '../../lib/preferences'
-import { agentName } from '../../config/agents'
+import { useAgents } from '../../lib/agents'
 import type { TaskStatus } from '../../lib/types'
 import { EmptyState, ErrorNote, PageHeader, RiskBadge, Spinner, StatusBadge } from '../../components/ui'
 import { timeAgo } from '../../lib/format'
@@ -13,7 +12,7 @@ type Tab = 'pending' | 'decided'
 
 export default function ApprovalsPage() {
   const { user } = useAuth()
-  const { useNicknames } = usePreferences()
+  const { nameOf } = useAgents()
   const [tab, setTab] = useState<Tab>('pending')
   const [actionError, setActionError] = useState<string | null>(null)
   const { data, loading, error, reload } = useAsync(async () => {
@@ -74,7 +73,7 @@ export default function ApprovalsPage() {
                   {t.status !== 'pending' && <StatusBadge status={t.status} />}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
-                  {agentName(t.agent_id, useNicknames)} · {clientName(t.client_id)} · {timeAgo(t.created_at)}
+                  {nameOf(t.agent_id)} · {clientName(t.client_id)} · {timeAgo(t.created_at)}
                   {t.decided_by && ` · ${t.status} by ${t.decided_by}`}
                 </p>
                 <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{t.detail}</p>

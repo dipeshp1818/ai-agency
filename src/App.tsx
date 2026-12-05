@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import type { ReactNode } from 'react'
 import { AuthProvider, useAuth } from './lib/auth'
 import { PreferencesProvider } from './lib/preferences'
+import { AgentsProvider } from './lib/agents'
 import { MODULES } from './modules/registry'
 import Layout from './components/Layout'
 import AuthPage from './pages/AuthPage'
@@ -33,7 +34,9 @@ export default function App() {
             <Route
               element={
                 <RequireAuth>
-                  <Layout />
+                  <AgentsProvider>
+                    <Layout />
+                  </AgentsProvider>
                 </RequireAuth>
               }
             >

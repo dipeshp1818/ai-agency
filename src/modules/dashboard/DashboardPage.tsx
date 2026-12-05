@@ -3,14 +3,13 @@ import { ArrowRight, Bot, Building2, CheckCircle2, MapPin } from 'lucide-react'
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
-import { usePreferences } from '../../lib/preferences'
-import { AGENTS, agentName } from '../../config/agents'
+import { useAgents } from '../../lib/agents'
 import { ErrorNote, PageHeader, RiskBadge, Spinner } from '../../components/ui'
 import { timeAgo } from '../../lib/format'
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const { useNicknames } = usePreferences()
+  const { agents, nameOf } = useAgents()
   const { data, loading, error } = useAsync(async () => {
     const [clients, tasks, locations, activity] = await Promise.all([
       api.clients.list(),
@@ -26,13 +25,13 @@ export default function DashboardPage() {
 
   const pending = data.tasks.filter((t) => t.status === 'pending')
   const clientName = (id: string | null) => data.clients.find((c) => c.id === id)?.name ?? 'Agency'
-  const activeAgents = AGENTS.filter((a) => a.status === 'active').length
+  const activeAgents = agents.filter((a) => a.status === 'active').length
 
   const stats = [
     { label: 'Active clients', value: data.clients.filter((c) => c.status !== 'paused').length, icon: Building2, to: '/clients' },
     { label: 'Locations', value: data.locations.length, icon: MapPin, to: '/clients' },
     { label: 'Waiting for approval', value: pending.length, icon: CheckCircle2, to: '/approvals' },
-    { label: 'Active agents', value: `${activeAgents} / ${AGENTS.length}`, icon: Bot, to: '/agents' },
+    { label: 'Active agents', value: `${activeAgents} / ${agents.length}`, icon: Bot, to: '/agents' },
   ]
 
   return (
@@ -69,7 +68,7 @@ export default function DashboardPage() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{t.title}</p>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {agentName(t.agent_id, useNicknames)} · {clientName(t.client_id)} · {timeAgo(t.created_at)}
+                        {nameOf(t.agent_id)} · {clientName(t.client_id)} · {timeAgo(t.created_at)}
                       </p>
                     </div>
                     <RiskBadge risk={t.risk} />

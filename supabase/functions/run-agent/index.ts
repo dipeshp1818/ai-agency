@@ -19,6 +19,7 @@ const corsHeaders = {
 interface RunRequest {
   agent_id: string
   client_id: string | null
+  project_id?: string | null
   instruction: string
   agent?: { roleTitle?: string; description?: string }
 }
@@ -71,7 +72,16 @@ Deno.serve(async (req) => {
       db.from('locations').select('*').eq('client_id', body.client_id),
     ])
     if (!client) return json({ error: 'Client not found' }, 404)
-    context = JSON.stringify({ client, projects, locations }, null, 2)
+    // If a project was chosen, focus on it: its services, target locations, KPI and audience psychology.
+    const focus = body.project_id ? projects?.find((p) => p.id === body.project_id) : null
+    const focusLocations = focus ? locations?.filter((l) => (focus.target_location_ids ?? []).includes(l.id)) : locations
+    context = JSON.stringify(
+      focus
+        ? { client, project: focus, target_locations: focusLocations }
+        : { client, projects, locations },
+      null,
+      2,
+    )
   }
 
   const result = await callModel(body, context)
@@ -108,6 +118,7 @@ async function callModel(body: RunRequest, context: string): Promise<AgentResult
     `You are the "${role}" agent in a digital marketing agency's AI team.`,
     body.agent?.description ? `Your job: ${body.agent.description}` : '',
     'You only SUGGEST. A human approves before anything changes.',
+    'Use the project\'s audience psychology points (pains, fears, objections, trust signals, triggers) and target locations when relevant. Treat psychology points as hypotheses to test, not facts.',
     'Never propose deceptive tactics (fake urgency, false scarcity, hidden costs) or anything that breaks Google/Meta ad policies.',
     'Rate risk: low = no spend or live-site change; medium = small live change; high = budget, bidding, pausing or publishing.',
     'Reply ONLY with JSON: {"title": string (max 12 words), "detail": string (clear steps and reasons), "risk": "low"|"medium"|"high"}',

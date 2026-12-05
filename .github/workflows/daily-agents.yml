@@ -1,0 +1,21 @@
+# Runs scheduled agent jobs (e.g. daily anomaly checks).
+# Turned OFF until you set the repository variable ENABLE_DAILY_RUN = true
+# and the secrets SUPABASE_FUNCTIONS_URL and CRON_SECRET (see README, step 6).
+name: Daily agent run
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 08:00 IST every day
+  workflow_dispatch:
+
+jobs:
+  run:
+    if: ${{ vars.ENABLE_DAILY_RUN == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask Vision (analytics) to check every client for anomalies
+        run: |
+          curl -sS --fail-with-body -X POST "${{ secrets.SUPABASE_FUNCTIONS_URL }}/run-agent" \
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -d '{"agent_id":"analytics","client_id":null,"instruction":"Daily check: list any client metrics that need attention today.","agent":{"roleTitle":"Analytics","description":"Spots anomalies and trends across GA4, GSC and ads data."}}'

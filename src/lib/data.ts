@@ -4,15 +4,17 @@
  * with Supabase keys it reads and writes your Supabase database (see supabase/migrations).
  */
 import { isDemoMode, supabase } from './supabase'
-import { getAgent } from '../config/agents'
 import type {
   ActivityItem,
+  PsychologyPoint,
   AgentTask,
   Client,
   Location,
   NewClient,
   NewLocation,
-  NewProject,
+  CustomAgent,
+  NewCustomAgent,
+  ProjectInput,
   NewTask,
   Project,
   TaskStatus,
@@ -24,6 +26,7 @@ type Tables = {
   locations: Location
   agent_tasks: AgentTask
   activity_log: ActivityItem
+  custom_agents: CustomAgent
 }
 
 // ---------- Demo store (localStorage) ----------
@@ -35,20 +38,50 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toStr
 function seed(): { [K in keyof Tables]: Tables[K][] } {
   const c1 = uid()
   const c2 = uid()
+  const pune = uid()
+  const mumbai = uid()
+  const ahmedabad = uid()
   const daysAgo = (d: number) => new Date(Date.now() - d * 86400000).toISOString()
+  const point = (category: PsychologyPoint['category'], text: string, source: string): PsychologyPoint => ({ id: uid(), category, text, source })
   return {
     clients: [
       { id: c1, name: 'SmileCare Dental', industry: 'Healthcare', website: 'https://example-dental.in', status: 'active', created_at: daysAgo(40) },
       { id: c2, name: 'UrbanNest Realty', industry: 'Real estate', website: 'https://example-realty.in', status: 'onboarding', created_at: daysAgo(5) },
     ],
     projects: [
-      { id: uid(), client_id: c1, name: 'Patient growth 2027', services: ['google_ads', 'seo', 'content'], goal: 'Increase appointment bookings 30% in Pune', monthly_budget: 150000, status: 'active', created_at: daysAgo(40) },
-      { id: uid(), client_id: c2, name: 'Launch campaign', services: ['google_ads', 'content'], goal: 'Generate site-visit leads for new project', monthly_budget: 250000, status: 'active', created_at: daysAgo(5) },
+      {
+        id: uid(), client_id: c1, name: 'Patient growth 2027', services: ['google_ads', 'seo', 'content'],
+        goal: 'Increase appointment bookings 30% in Pune', monthly_budget: 150000, status: 'active',
+        start_date: daysAgo(40).slice(0, 10), kpi: 'Cost per booking under ₹600',
+        target_audience: 'Working professionals 25–45 and parents booking for children',
+        target_location_ids: [pune, mumbai],
+        agent_ids: ['project-manager', 'google-ads-manager', 'search-terms', 'seo-manager', 'technical-seo', 'content-manager', 'content-briefs'],
+        psychology: [
+          point('fear', 'Afraid treatment will be painful', 'Google reviews'),
+          point('objection', 'Worried about hidden costs after the first visit', 'Call notes'),
+          point('trust', 'Doctor qualifications and before/after photos', 'Competitor reviews'),
+          point('trigger', 'Sudden tooth pain: searches "dentist near me open now"', 'Search queries'),
+        ],
+        created_at: daysAgo(40),
+      },
+      {
+        id: uid(), client_id: c2, name: 'Launch campaign', services: ['google_ads', 'content'],
+        goal: 'Generate site-visit leads for new project', monthly_budget: 250000, status: 'active',
+        start_date: daysAgo(5).slice(0, 10), kpi: '120 qualified site visits per month',
+        target_audience: 'First-time home buyers, families moving from rented flats',
+        target_location_ids: [ahmedabad],
+        agent_ids: ['project-manager', 'google-ads-manager', 'ad-copy', 'content-manager'],
+        psychology: [
+          point('desire', 'Own a home before children start school', 'Assumption'),
+          point('objection', 'Not sure the builder will deliver on time', 'Sales team'),
+        ],
+        created_at: daysAgo(5),
+      },
     ],
     locations: [
-      { id: uid(), client_id: c1, city: 'Pune', region: 'Maharashtra', gbp_profile: 'SmileCare Dental – Baner', created_at: daysAgo(40) },
-      { id: uid(), client_id: c1, city: 'Mumbai', region: 'Maharashtra', gbp_profile: 'SmileCare Dental – Andheri', created_at: daysAgo(30) },
-      { id: uid(), client_id: c2, city: 'Ahmedabad', region: 'Gujarat', gbp_profile: '', created_at: daysAgo(5) },
+      { id: pune, client_id: c1, city: 'Pune', region: 'Maharashtra', gbp_profile: 'SmileCare Dental – Baner', created_at: daysAgo(40) },
+      { id: mumbai, client_id: c1, city: 'Mumbai', region: 'Maharashtra', gbp_profile: 'SmileCare Dental – Andheri', created_at: daysAgo(30) },
+      { id: ahmedabad, client_id: c2, city: 'Ahmedabad', region: 'Gujarat', gbp_profile: '', created_at: daysAgo(5) },
     ],
     agent_tasks: [
       { id: uid(), client_id: c1, agent_id: 'search-terms', title: 'Add 14 negative keywords', detail: 'Search terms like "dental college admission" and "free dental camp" spent ₹6,420 last week with 0 conversions. Proposed as phrase-match negatives.', risk: 'low', status: 'pending', created_at: daysAgo(0), decided_at: null, decided_by: null },
@@ -61,12 +94,14 @@ function seed(): { [K in keyof Tables]: Tables[K][] } {
       { id: uid(), actor: 'Bruce Banner', action: 'Drafted the November report for SmileCare Dental', created_at: daysAgo(1) },
       { id: uid(), actor: 'Captain America', action: 'Created onboarding plan for UrbanNest Realty', created_at: daysAgo(4) },
     ],
+    custom_agents: [],
   }
 }
 
 function demoRead<K extends keyof Tables>(table: K): Tables[K][] {
   const key = DEMO_PREFIX + table
   let raw = localStorage.getItem(key)
+  if (raw === null && localStorage.getItem(DEMO_PREFIX + 'clients') !== null) return []
   if (raw === null) {
     const data = seed()
     for (const t of Object.keys(data) as (keyof Tables)[]) {
@@ -82,7 +117,7 @@ function demoWrite<K extends keyof Tables>(table: K, rows: Tables[K][]) {
 }
 
 export function resetDemoData() {
-  for (const t of ['clients', 'projects', 'locations', 'agent_tasks', 'activity_log']) {
+  for (const t of ['clients', 'projects', 'locations', 'agent_tasks', 'activity_log', 'custom_agents']) {
     localStorage.removeItem(DEMO_PREFIX + t)
   }
 }
@@ -134,6 +169,20 @@ async function remove<K extends keyof Tables>(table: K, id: string) {
   if (error) throw new Error(error.message)
 }
 
+/** Older rows (created before these fields existed) get safe defaults. */
+function normalizeProject(p: Project): Project {
+  return {
+    ...p,
+    services: p.services ?? [],
+    start_date: p.start_date ?? null,
+    kpi: p.kpi ?? '',
+    target_audience: p.target_audience ?? '',
+    target_location_ids: p.target_location_ids ?? [],
+    agent_ids: p.agent_ids ?? [],
+    psychology: Array.isArray(p.psychology) ? p.psychology : [],
+  }
+}
+
 // ---------- Public API ----------
 
 export const api = {
@@ -152,8 +201,10 @@ export const api = {
     },
   },
   projects: {
-    list: (clientId?: string) => list('projects', clientId ? { column: 'client_id', value: clientId } : undefined),
-    create: (p: NewProject) => insert('projects', { ...p, status: 'active' }),
+    list: async (clientId?: string) =>
+      (await list('projects', clientId ? { column: 'client_id', value: clientId } : undefined)).map(normalizeProject),
+    create: (p: ProjectInput) => insert('projects', p),
+    update: (id: string, p: Partial<ProjectInput>) => update('projects', id, p),
     remove: (id: string) => remove('projects', id),
   },
   locations: {
@@ -167,6 +218,11 @@ export const api = {
     decide: (id: string, status: TaskStatus, by: string) =>
       update('agent_tasks', id, { status, decided_by: by, decided_at: now() }),
   },
+  customAgents: {
+    list: () => list('custom_agents'),
+    create: (a: NewCustomAgent) => insert('custom_agents', a),
+    remove: (id: string) => remove('custom_agents', id),
+  },
   activity: {
     list: () => list('activity_log'),
     log: (actor: string, action: string) => insert('activity_log', { actor, action }),
@@ -178,7 +234,13 @@ export const api = {
  * Supabase mode: calls the `run-agent` Edge Function (holds your AI key securely).
  * Demo mode: creates a sample suggestion so you can see the approval flow.
  */
-export async function runAgent(agentId: string, clientId: string | null, instruction: string): Promise<AgentTask> {
+export async function runAgent(
+  agentId: string,
+  clientId: string | null,
+  instruction: string,
+  agent?: { roleTitle: string; description: string },
+  projectId?: string | null,
+): Promise<AgentTask> {
   if (isDemoMode || !supabase) {
     await new Promise((r) => setTimeout(r, 700))
     return insert('agent_tasks', {
@@ -193,14 +255,8 @@ export async function runAgent(agentId: string, clientId: string | null, instruc
       decided_by: null,
     })
   }
-  const agent = getAgent(agentId)
   const { data, error } = await supabase.functions.invoke('run-agent', {
-    body: {
-      agent_id: agentId,
-      client_id: clientId,
-      instruction,
-      agent: agent ? { roleTitle: agent.roleTitle, description: agent.description } : undefined,
-    },
+    body: { agent_id: agentId, client_id: clientId, project_id: projectId ?? null, instruction, agent },
   })
   if (error) throw new Error(error.message)
   return data as AgentTask
