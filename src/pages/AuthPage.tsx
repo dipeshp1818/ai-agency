@@ -52,7 +52,7 @@ export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
     setInfo(null)
     try {
       await resetPassword(email.trim())
-      setInfo(isDemoMode ? 'Demo mode: password reset emails are sent once Supabase is connected.' : 'Password reset email sent. Check your inbox.')
+      setInfo(isDemoMode ? 'Demo mode: password reset emails are sent once Supabase is connected.' : `If ${email.trim()} has an account, a reset link is on its way. Check your inbox and spam folder.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send reset email.')
     }

@@ -14,6 +14,9 @@ interface AuthContextValue {
   signUp: (email: string, password: string, fullName: string) => Promise<{ needsConfirmation: boolean }>
   signOut: () => Promise<void>
   resetPassword: (email: string) => Promise<void>
+  /** true after the user opens the link in a password-reset email */
+  recovering: boolean
+  updatePassword: (password: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -36,6 +39,9 @@ function nameFromEmail(email: string) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [recovering, setRecovering] = useState(
+    () => typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
+  )
 
   useEffect(() => {
     if (isDemoMode || !supabase) {
@@ -58,7 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     })
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       setUser(toAppUser(session?.user ?? null))
     })
     return () => sub.subscription.unsubscribe()
@@ -67,6 +74,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     user,
     loading,
+    recovering,
+
+    async updatePassword(password) {
+      if (password.length < 8) throw new Error('Password must be at least 8 characters.')
+      if (isDemoMode || !supabase) {
+        setRecovering(false)
+        return
+      }
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) throw new Error(error.message)
+      setRecovering(false)
+    },
 
     async signIn(email, password) {
       if (!email || !password) throw new Error('Enter your email and password.')
@@ -111,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!email) throw new Error('Enter your email first.')
       if (isDemoMode || !supabase) return
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/settings`,
+        redirectTo: `${window.location.origin}/reset-password`,
       })
       if (error) throw new Error(error.message)
     },

@@ -50,7 +50,13 @@ Open http://localhost:5173. It starts in demo mode.
 7. **Lock it down:** after your team has accounts, go to Authentication → Sign In / Providers
    and turn off **Allow new users to sign up**, and set `VITE_ALLOW_SIGNUP=false`.
 8. Authentication → **URL Configuration**: set *Site URL* to your live site address (step 3 below)
-   so confirmation and password-reset emails link to the right place.
+   and add `https://YOUR-SITE/**` under *Redirect URLs*, so confirmation and password-reset
+   emails link to the right place. Forgot password sends a link to `/reset-password`, where the
+   user sets a new password.
+9. **Emails to people outside your Supabase team:** Supabase's built-in email sender only
+   delivers to members of your Supabase organization and is heavily rate-limited. Before inviting
+   other staff, set up custom SMTP (Authentication → Emails → SMTP Settings), e.g. Gmail/Google
+   Workspace, Resend, Brevo or SendGrid.
 
 > `.env.local` is in `.gitignore`, so your keys are never pushed to GitHub.
 > The anon key is safe in the browser; row level security protects the data.
