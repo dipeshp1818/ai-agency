@@ -7,6 +7,7 @@ import { MODULES } from './modules/registry'
 import Layout from './components/Layout'
 import AuthPage from './pages/AuthPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import { Spinner } from './components/ui'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -35,6 +36,7 @@ export default function App() {
           <Routes>
             <Route path="/sign-in" element={<RedirectIfSignedIn><AuthPage mode="sign-in" /></RedirectIfSignedIn>} />
             <Route path="/sign-up" element={<RedirectIfSignedIn><AuthPage mode="sign-up" /></RedirectIfSignedIn>} />
+            <Route path="/forgot-password" element={<RedirectIfSignedIn><ForgotPasswordPage /></RedirectIfSignedIn>} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
               element={

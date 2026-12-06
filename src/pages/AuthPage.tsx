@@ -5,7 +5,7 @@ import { allowSignup, isDemoMode } from '../lib/supabase'
 import { ErrorNote } from '../components/ui'
 
 export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
-  const { signIn, signUp, resetPassword } = useAuth()
+  const { signIn, signUp } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/'
@@ -47,17 +47,6 @@ export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
     }
   }
 
-  const onForgot = async () => {
-    setError(null)
-    setInfo(null)
-    try {
-      await resetPassword(email.trim())
-      setInfo(isDemoMode ? 'Demo mode: password reset emails are sent once Supabase is connected.' : `If ${email.trim()} has an account, a reset link is on its way. Check your inbox and spam folder.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send reset email.')
-    }
-  }
-
   return (
     <div className="flex min-h-full items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-sm">
@@ -88,11 +77,6 @@ export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
               <div>
                 <div className="flex items-center justify-between">
                   <label htmlFor="password" className="label">Password</label>
-                  {!isSignUp && (
-                    <button type="button" onClick={onForgot} className="mb-1 text-xs font-medium text-indigo-600 hover:underline">
-                      Forgot password?
-                    </button>
-                  )}
                 </div>
                 <input
                   id="password"
@@ -112,6 +96,11 @@ export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
               <button type="submit" className="btn-primary w-full" disabled={busy}>
                 {busy ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'}
               </button>
+              {!isSignUp && (
+                <Link to="/forgot-password" className="btn-secondary w-full">
+                  Forgot password?
+                </Link>
+              )}
             </form>
           )}
         </div>
