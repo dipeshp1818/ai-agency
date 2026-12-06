@@ -28,6 +28,10 @@ interface AgentResult {
   title: string
   detail: string
   risk: 'low' | 'medium' | 'high'
+  model: string
+  inputTokens: number
+  outputTokens: number
+  error?: string
 }
 
 const json = (body: unknown, status = 200) =>
@@ -38,7 +42,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
 
   const url = Deno.env.get('SUPABASE_URL')!
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? ''
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const cronSecret = Deno.env.get('CRON_SECRET')
 
@@ -48,9 +52,11 @@ Deno.serve(async (req) => {
     ? createClient(url, serviceKey)
     : createClient(url, anonKey, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
 
+  let triggeredBy = 'schedule'
   if (!isCron) {
     const { data: auth } = await db.auth.getUser()
     if (!auth.user) return json({ error: 'Not signed in' }, 401)
+    triggeredBy = auth.user.email ?? auth.user.id
     const { data: member } = await db.rpc('is_team_member')
     if (!member) return json({ error: 'Your email is not on the team list' }, 403)
   }
@@ -84,12 +90,14 @@ Deno.serve(async (req) => {
     )
   }
 
+  const started = Date.now()
   const result = await callModel(body, context)
 
   const { data: task, error } = await db
     .from('agent_tasks')
     .insert({
       client_id: body.client_id,
+      project_id: body.project_id ?? null,
       agent_id: body.agent_id,
       title: result.title.slice(0, 200),
       detail: result.detail,
@@ -98,18 +106,40 @@ Deno.serve(async (req) => {
     })
     .select()
     .single()
-  if (error) return json({ error: error.message }, 500)
 
+  // Log the run (cost tracking + audit). Failure to log never blocks the result.
+  await db.from('agent_runs').insert({
+    task_id: task?.id ?? null,
+    agent_id: body.agent_id,
+    client_id: body.client_id,
+    project_id: body.project_id ?? null,
+    instruction: body.instruction.slice(0, 2000),
+    model: result.model,
+    input_tokens: result.inputTokens,
+    output_tokens: result.outputTokens,
+    duration_ms: Date.now() - started,
+    status: result.error || error ? 'error' : 'success',
+    error: result.error ?? error?.message ?? null,
+    triggered_by: triggeredBy,
+  })
+
+  if (error) return json({ error: error.message }, 500)
   return json(task)
 })
 
 async function callModel(body: RunRequest, context: string): Promise<AgentResult> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
+  const model = Deno.env.get('AI_MODEL') ?? 'claude-sonnet-5-5'
   if (!apiKey) {
     return {
       title: `Draft: ${body.instruction.slice(0, 80)}`,
-      detail: 'No AI key is set yet. Run `supabase secrets set ANTHROPIC_API_KEY=...` to get real agent output.',
+      detail:
+        'The agent runner is working, but no AI key is set yet, so this is a placeholder. ' +
+        'Add an ANTHROPIC_API_KEY secret in Supabase (Edge Functions → Secrets) to get real agent output.',
       risk: 'low',
+      model: 'none',
+      inputTokens: 0,
+      outputTokens: 0,
     }
   }
 
@@ -132,7 +162,7 @@ async function callModel(body: RunRequest, context: string): Promise<AgentResult
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: Deno.env.get('AI_MODEL') ?? 'claude-sonnet-5-5',
+      model,
       max_tokens: 1500,
       system,
       messages: [{ role: 'user', content: `Client context:\n${context}\n\nTask:\n${body.instruction}` }],
@@ -140,17 +170,19 @@ async function callModel(body: RunRequest, context: string): Promise<AgentResult
   })
 
   if (!res.ok) {
-    return { title: 'Agent error', detail: `The AI API returned ${res.status}: ${await res.text()}`, risk: 'low' }
+    const msg = `The AI API returned ${res.status}: ${(await res.text()).slice(0, 500)}`
+    return { title: 'Agent error', detail: msg, risk: 'low', model, inputTokens: 0, outputTokens: 0, error: msg }
   }
 
   const data = await res.json()
   const text: string = data?.content?.[0]?.text ?? ''
+  const usage = { model, inputTokens: data?.usage?.input_tokens ?? 0, outputTokens: data?.usage?.output_tokens ?? 0 }
   try {
     const match = text.match(/\{[\s\S]*\}/)
-    const parsed = JSON.parse(match ? match[0] : text) as AgentResult
-    const risk = ['low', 'medium', 'high'].includes(parsed.risk) ? parsed.risk : 'medium'
-    return { title: parsed.title || 'Agent suggestion', detail: parsed.detail || text, risk }
+    const parsed = JSON.parse(match ? match[0] : text) as { title?: string; detail?: string; risk?: string }
+    const risk = (['low', 'medium', 'high'].includes(parsed.risk ?? '') ? parsed.risk : 'medium') as AgentResult['risk']
+    return { title: parsed.title || 'Agent suggestion', detail: parsed.detail || text, risk, ...usage }
   } catch {
-    return { title: 'Agent suggestion', detail: text, risk: 'medium' }
+    return { title: 'Agent suggestion', detail: text, risk: 'medium', ...usage }
   }
 }

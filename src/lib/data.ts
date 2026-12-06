@@ -258,6 +258,22 @@ export async function runAgent(
   const { data, error } = await supabase.functions.invoke('run-agent', {
     body: { agent_id: agentId, client_id: clientId, project_id: projectId ?? null, instruction, agent },
   })
-  if (error) throw new Error(error.message)
+  if (error) {
+    // Show the real reason from the server (e.g. "Your email is not on the team list") instead of a generic message.
+    let message = error.message
+    const ctx = (error as { context?: Response }).context
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = await ctx.json()
+        if (body?.error) message = body.error
+      } catch {
+        /* not JSON */
+      }
+    }
+    if (/Failed to send a request/i.test(message)) {
+      message = 'Could not reach the agent runner. Check that the run-agent Edge Function is deployed in Supabase.'
+    }
+    throw new Error(message)
+  }
   return data as AgentTask
 }
