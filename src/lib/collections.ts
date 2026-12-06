@@ -181,6 +181,10 @@ export interface Goal extends Row {
   unit: string
   direction: 'up' | 'down'
   period: string
+  /** Who is responsible for this KPI: an AI agent (agent id) or a team member (email). */
+  owner_type?: 'member' | 'agent' | null
+  owner?: string | null
+  notes?: string
 }
 
 export const tasksDb = collection<WorkTask>('tasks')

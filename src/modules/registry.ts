@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Plug,
   SearchCheck,
+  Target,
   Settings,
   Timer,
   Trash2,
@@ -54,6 +55,7 @@ export const MODULES: AppModule[] = [
   { id: 'seo', path: '/seo', label: 'SEO', icon: SearchCheck, component: lazy(() => import('./workspace/SeoPage')), enabled: true, group: 'Navigation' },
 
   { id: 'agents', path: '/agents', label: 'Agents', icon: Bot, component: lazy(() => import('./agents/AgentsPage')), enabled: true, group: 'AI team' },
+  { id: 'agent-kpis', path: '/agent-kpis', label: 'Agent KPIs', icon: Target, component: lazy(() => import('./agents/AgentKpisPage')), enabled: true, group: 'AI team' },
   { id: 'approvals', path: '/approvals', label: 'Approvals', icon: CheckCircle2, component: lazy(() => import('./approvals/ApprovalsPage')), enabled: true, group: 'AI team', badge: 'approvals' },
   { id: 'skills', path: '/skills', label: 'Skills', icon: BookOpen, component: lazy(() => import('./skills/SkillsPage')), enabled: true, group: 'AI team' },
   { id: 'connectors', path: '/connectors', label: 'Connectors', icon: Plug, component: lazy(() => import('./connectors/ConnectorsPage')), enabled: true, group: 'AI team' },

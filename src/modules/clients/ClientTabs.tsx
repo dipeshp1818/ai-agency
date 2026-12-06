@@ -6,6 +6,8 @@ import { backlinksDb, collection, contentDb, documentsDb, goalsDb, keywordsDb, s
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { goalProgress, today } from '../../lib/insights'
+import { ownerLabel, ownerOptions, parseOwner } from '../../lib/kpi'
+import { useAgents } from '../../lib/agents'
 import type { Location, Project } from '../../lib/types'
 import ProjectConnections from './ProjectConnections'
 import { EmptyState, ErrorNote, Spinner } from '../../components/ui'
@@ -18,7 +20,10 @@ const statusBadge = (styles: Record<string, string>) => (row: Row) => (
 // ---------- Performance vs Goals ----------
 export function GoalsTab({ clientId, projects }: { clientId: string; projects: Project[] }) {
   const { data, loading, error, reload } = useAsync(() => goalsDb.list({ client_id: clientId }), [clientId])
+  const { data: members } = useAsync(() => team.list().catch(() => []), [])
+  const { agents, nameOf } = useAgents()
   const [adding, setAdding] = useState(false)
+  const ownerOpts = ownerOptions(agents, members ?? [], nameOf)
 
   const fields: FieldDef[] = [
     { key: 'metric', label: 'Metric', type: 'text', required: true, placeholder: 'e.g. Leads, Organic clicks, Cost per lead' },
@@ -28,6 +33,7 @@ export function GoalsTab({ clientId, projects }: { clientId: string; projects: P
     { key: 'direction', label: 'Better when', type: 'select', options: [{ value: 'up', label: 'Higher (e.g. leads)' }, { value: 'down', label: 'Lower (e.g. cost per lead)' }] },
     { key: 'period', label: 'Period', type: 'select', options: opts('monthly', 'quarterly', 'yearly') },
     { key: 'project_id', label: 'Project', type: 'project' },
+    { key: 'owner_key', label: 'Responsible (agent or person)', type: 'select', options: ownerOpts },
   ]
 
   const updateValue = async (g: Goal, value: string) => {
@@ -49,7 +55,7 @@ export function GoalsTab({ clientId, projects }: { clientId: string; projects: P
           projects={projects}
           initial={{ direction: 'up', period: 'monthly', current_value: 0 }}
           onCancel={() => setAdding(false)}
-          onSave={async (v) => { await goalsDb.create({ ...v, client_id: clientId, current_value: (v.current_value as number) ?? 0 } as Partial<Goal>); setAdding(false); await reload() }}
+          onSave={async (v) => { const { owner_key, ...rest } = v; await goalsDb.create({ ...rest, ...parseOwner(String(owner_key ?? '')), client_id: clientId, current_value: (v.current_value as number) ?? 0 } as Partial<Goal>); setAdding(false); await reload() }}
         />
       )}
       {loading && <div className="p-5"><Spinner /></div>}
@@ -68,6 +74,7 @@ export function GoalsTab({ clientId, projects }: { clientId: string; projects: P
                     Target {g.target}{g.unit ? ` ${g.unit}` : ''} · {g.period} · {g.direction === 'down' ? 'lower is better' : 'higher is better'}
                     {g.project_id && ` · ${projects.find((p) => p.id === g.project_id)?.name ?? ''}`}
                   </p>
+                  {g.owner && <p className="mt-1"><span className="badge bg-indigo-50 text-indigo-700">{g.owner_type === 'agent' ? '🤖 ' : ''}{ownerLabel(g, nameOf, members ?? [])}</span></p>}
                 </div>
                 <div className="flex items-center gap-2">
                   <label className="text-xs text-slate-500" htmlFor={`gv-${g.id}`}>Current</label>
