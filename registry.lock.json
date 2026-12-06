@@ -1,0 +1,40 @@
+{
+  "agents": [
+    "ad-copy",
+    "agency-orchestrator",
+    "ai-search",
+    "analytics",
+    "audience-psychology",
+    "automation",
+    "bids-budget",
+    "brand-check",
+    "client-comms",
+    "content-briefs",
+    "content-manager",
+    "editor",
+    "google-ads-manager",
+    "integrations",
+    "keyword-research",
+    "local-gbp",
+    "meta-ads-manager",
+    "on-page",
+    "project-manager",
+    "qa-policy",
+    "rank-tracking",
+    "reporting",
+    "search-terms",
+    "seo-manager",
+    "social-copy",
+    "technical-seo",
+    "tracking-qa",
+    "web-dev",
+    "writer"
+  ],
+  "skills": [
+    "audience-profile",
+    "content-brief",
+    "policy-check",
+    "search-terms-review",
+    "technical-seo-audit"
+  ]
+}

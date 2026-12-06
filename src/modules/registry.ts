@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Plug,
   Settings,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -71,6 +72,14 @@ export const MODULES: AppModule[] = [
     label: 'Connectors',
     icon: Plug,
     component: lazy(() => import('./connectors/ConnectorsPage')),
+    enabled: true,
+  },
+  {
+    id: 'trash',
+    path: '/trash',
+    label: 'Trash',
+    icon: Trash2,
+    component: lazy(() => import('./trash/TrashPage')),
     enabled: true,
   },
   {

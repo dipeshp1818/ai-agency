@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run check:safety && tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:safety": "node scripts/check-registry.mjs && node scripts/check-migrations.mjs",
+    "lock:update": "node scripts/check-registry.mjs --update"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

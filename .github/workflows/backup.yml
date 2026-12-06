@@ -1,0 +1,60 @@
+# Nightly database backup (Supabase free plan has no automatic backups).
+#
+# Creates an ENCRYPTED dump of all agency data and keeps it for 30 days as a workflow artifact.
+# The repository is public, so backups are always encrypted; without the passphrase the file is useless.
+#
+# Turned off until you add two repository secrets (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_DB_URL     Supabase -> Connect -> "Session pooler" connection string (with your DB password)
+#   BACKUP_PASSPHRASE   a long random password. Store it in your password manager: it is needed to restore.
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: '30 21 * * *' # 03:00 IST every day
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets
+        id: check
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "Backup secrets not set yet - skipping. See .github/workflows/backup.yml for setup."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dump database (Postgres 17 tools)
+        if: steps.check.outputs.ready == 'true'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir -p out
+          docker run --rm -e DB_URL -v "$PWD/out:/out" postgres:17 \
+            sh -c 'pg_dump "$DB_URL" --schema=public --no-owner --no-privileges --format=custom --file=/out/agency.dump'
+          ls -lh out
+
+      - name: Encrypt backup
+        if: steps.check.outputs.ready == 'true'
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          stamp=$(date -u +%Y-%m-%d)
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in out/agency.dump -out "agency-$stamp.dump.enc" -pass env:PASSPHRASE
+          rm -f out/agency.dump
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+
+      - name: Store encrypted backup (30 days)
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agency-db-backup-${{ env.STAMP }}
+          path: agency-*.dump.enc
+          retention-days: 30
+          if-no-files-found: error

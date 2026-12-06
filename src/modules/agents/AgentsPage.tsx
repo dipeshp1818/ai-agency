@@ -108,7 +108,7 @@ function AgentCard({ agent, color }: { agent: AgentDefinition; color: string }) 
       {agent.custom && (
         <button
           className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
-          onClick={async () => { if (window.confirm(`Remove agent ${title}?`)) await removeAgent(agent.id) }}
+          onClick={async () => { if (window.confirm(`Move agent ${title} to Trash? You can restore it from the Trash page.`)) await removeAgent(agent.id) }}
         >
           <Trash2 className="h-3.5 w-3.5" /> Remove agent
         </button>

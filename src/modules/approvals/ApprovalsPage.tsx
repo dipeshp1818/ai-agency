@@ -34,7 +34,7 @@ export default function ApprovalsPage() {
 
   const tasks = data?.tasks.filter((t) => (tab === 'pending' ? t.status === 'pending' : t.status !== 'pending')) ?? []
   const pendingCount = data?.tasks.filter((t) => t.status === 'pending').length ?? 0
-  const clientName = (id: string | null) => data?.clients.find((c) => c.id === id)?.name ?? 'Agency-wide'
+  const clientName = (id: string | null) => (id ? data?.clients.find((c) => c.id === id)?.name ?? 'Client in Trash' : 'Agency-wide')
 
   return (
     <>

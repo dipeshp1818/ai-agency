@@ -128,13 +128,32 @@ export function resetDemoData() {
 const byNewest = <T extends { created_at: string }>(rows: T[]) =>
   [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at))
 
-async function list<K extends keyof Tables>(table: K, filter?: { column: string; value: string }): Promise<Tables[K][]> {
+/** Tables where "delete" moves the item to Trash (restorable) instead of removing it. */
+const SOFT_DELETE_TABLES = ['clients', 'projects', 'locations', 'custom_agents'] as const
+export type TrashTable = (typeof SOFT_DELETE_TABLES)[number]
+const isSoft = (t: string): t is TrashTable => (SOFT_DELETE_TABLES as readonly string[]).includes(t)
+
+/** Email of the signed-in person, recorded on deletes. */
+async function currentActor(): Promise<string> {
+  if (isDemoMode || !supabase) return 'Demo user'
+  const { data } = await supabase.auth.getSession()
+  return data.session?.user.email ?? 'unknown'
+}
+
+async function list<K extends keyof Tables>(
+  table: K,
+  filter?: { column: string; value: string },
+  opts: { deleted?: boolean } = {},
+): Promise<Tables[K][]> {
+  const wantDeleted = !!opts.deleted
   if (isDemoMode || !supabase) {
-    const rows = demoRead(table)
+    let rows = demoRead(table)
+    if (isSoft(table)) rows = rows.filter((r) => !!(r as { deleted_at?: string | null }).deleted_at === wantDeleted)
     const filtered = filter ? rows.filter((r) => (r as unknown as Record<string, unknown>)[filter.column] === filter.value) : rows
     return byNewest(filtered)
   }
   let q = supabase.from(table).select('*').order('created_at', { ascending: false })
+  if (isSoft(table)) q = wantDeleted ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null)
   if (filter) q = q.eq(filter.column, filter.value)
   const { data, error } = await q
   if (error) throw new Error(friendlyError(error.message))
@@ -161,13 +180,14 @@ async function update<K extends keyof Tables>(table: K, id: string, values: Part
   if (error) throw new Error(friendlyError(error.message))
 }
 
-async function remove<K extends keyof Tables>(table: K, id: string) {
-  if (isDemoMode || !supabase) {
-    demoWrite(table, demoRead(table).filter((r) => r.id !== id))
-    return
-  }
-  const { error } = await supabase.from(table).delete().eq('id', id)
-  if (error) throw new Error(friendlyError(error.message))
+/** Move to Trash (soft delete). Nothing is lost; restore any time from the Trash page. */
+async function moveToTrash(table: TrashTable, id: string) {
+  const by = await currentActor()
+  await update(table, id, { deleted_at: now(), deleted_by: by } as never)
+}
+
+async function restoreFromTrash(table: TrashTable, id: string) {
+  await update(table, id, { deleted_at: null, deleted_by: null } as never)
 }
 
 /** Older rows (created before these fields existed) get safe defaults. */
@@ -191,27 +211,20 @@ export const api = {
     list: () => list('clients'),
     create: (c: NewClient) => insert('clients', c),
     update: (id: string, c: Partial<Client>) => update('clients', id, c),
-    remove: async (id: string) => {
-      if (isDemoMode) {
-        // cascade like the database does
-        demoWrite('projects', demoRead('projects').filter((p) => p.client_id !== id))
-        demoWrite('locations', demoRead('locations').filter((l) => l.client_id !== id))
-        demoWrite('agent_tasks', demoRead('agent_tasks').filter((t) => t.client_id !== id))
-      }
-      return remove('clients', id)
-    },
+    /** Moves the client to Trash. Its projects, locations and tasks are kept untouched. */
+    remove: (id: string) => moveToTrash('clients', id),
   },
   projects: {
     list: async (clientId?: string) =>
       (await list('projects', clientId ? { column: 'client_id', value: clientId } : undefined)).map(normalizeProject),
     create: (p: ProjectInput) => insert('projects', p),
     update: (id: string, p: Partial<ProjectInput>) => update('projects', id, p),
-    remove: (id: string) => remove('projects', id),
+    remove: (id: string) => moveToTrash('projects', id),
   },
   locations: {
     list: (clientId?: string) => list('locations', clientId ? { column: 'client_id', value: clientId } : undefined),
     create: (l: NewLocation) => insert('locations', l),
-    remove: (id: string) => remove('locations', id),
+    remove: (id: string) => moveToTrash('locations', id),
   },
   tasks: {
     list: () => list('agent_tasks'),
@@ -222,7 +235,19 @@ export const api = {
   customAgents: {
     list: () => list('custom_agents'),
     create: (a: NewCustomAgent) => insert('custom_agents', a),
-    remove: (id: string) => remove('custom_agents', id),
+    remove: (id: string) => moveToTrash('custom_agents', id),
+  },
+  trash: {
+    list: async () => {
+      const [clients, projects, locations, agents] = await Promise.all([
+        list('clients', undefined, { deleted: true }),
+        list('projects', undefined, { deleted: true }),
+        list('locations', undefined, { deleted: true }),
+        list('custom_agents', undefined, { deleted: true }),
+      ])
+      return { clients, projects, locations, agents }
+    },
+    restore: (table: TrashTable, id: string) => restoreFromTrash(table, id),
   },
   activity: {
     list: () => list('activity_log'),

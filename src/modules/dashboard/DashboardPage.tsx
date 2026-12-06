@@ -24,7 +24,7 @@ export default function DashboardPage() {
   if (error || !data) return <ErrorNote message={error ?? 'No data'} />
 
   const pending = data.tasks.filter((t) => t.status === 'pending')
-  const clientName = (id: string | null) => data.clients.find((c) => c.id === id)?.name ?? 'Agency'
+  const clientName = (id: string | null) => (id ? data.clients.find((c) => c.id === id)?.name ?? 'Client in Trash' : 'Agency-wide')
   const activeAgents = agents.filter((a) => a.status === 'active').length
 
   const stats = [

@@ -10,9 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # lets the safety check see whether old migrations were edited
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Runs the safety checks (no removed agent/skill IDs, no destructive SQL) and then the build.
       - run: npm run build

@@ -95,7 +95,7 @@ export default function ClientsPage() {
                   await reload()
                 }}
                 onDeleted={async () => {
-                  await api.activity.log(user?.fullName ?? 'Team', `Removed client ${selected.name}`)
+                  await api.activity.log(user?.fullName ?? 'Team', `Moved client ${selected.name} to Trash`)
                   setParams({})
                   await reload()
                 }}
@@ -172,7 +172,7 @@ function ClientDetail({ clientId, name, industry, website, status, onStatusChang
   }, [clientId])
 
   const remove = async () => {
-    if (!window.confirm(`Delete ${name} and all its projects, locations and tasks?`)) return
+    if (!window.confirm(`Move ${name} to Trash? You can restore it any time from the Trash page.`)) return
     await api.clients.remove(clientId)
     onDeleted()
   }
@@ -283,7 +283,7 @@ function ProjectsSection({ clientId, clientName, projects, locations, onChange }
                 locations={locations}
                 onEdit={() => setEditing(p.id)}
                 onDelete={async () => {
-                  if (!window.confirm(`Delete project ${p.name}?`)) return
+                  if (!window.confirm(`Move project ${p.name} to Trash? You can restore it from the Trash page.`)) return
                   await api.projects.remove(p.id)
                   onChange()
                 }}
@@ -446,7 +446,7 @@ function LocationsSection({ clientId, locations, onChange }: { clientId: string;
               <button
                 className="p-1 text-slate-400 hover:text-red-600"
                 aria-label={`Delete location ${l.city}`}
-                onClick={async () => { if (window.confirm(`Delete location ${l.city}?`)) { await api.locations.remove(l.id); onChange() } }}
+                onClick={async () => { if (window.confirm(`Move location ${l.city} to Trash? You can restore it from the Trash page.`)) { await api.locations.remove(l.id); onChange() } }}
               >
                 <Trash2 className="h-4 w-4" />
               </button>

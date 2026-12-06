@@ -1,3 +1,9 @@
+/** Items that go to Trash instead of being deleted. */
+export interface SoftDeletable {
+  deleted_at?: string | null
+  deleted_by?: string | null
+}
+
 export type ServiceType = 'google_ads' | 'seo' | 'content' | 'meta_ads' | 'web'
 
 export const SERVICE_LABELS: Record<ServiceType, string> = {
@@ -10,7 +16,7 @@ export const SERVICE_LABELS: Record<ServiceType, string> = {
 
 export type ClientStatus = 'onboarding' | 'active' | 'paused'
 
-export interface Client {
+export interface Client extends SoftDeletable {
   id: string
   name: string
   industry: string
@@ -40,7 +46,7 @@ export interface PsychologyPoint {
 
 export type ProjectStatus = 'active' | 'paused' | 'completed'
 
-export interface Project {
+export interface Project extends SoftDeletable {
   id: string
   client_id: string
   name: string
@@ -58,7 +64,7 @@ export interface Project {
 }
 
 /** An agent your team created from the dashboard (stored in the database). */
-export interface CustomAgent {
+export interface CustomAgent extends SoftDeletable {
   id: string
   display_name: string
   role_title: string
@@ -69,7 +75,7 @@ export interface CustomAgent {
   created_at: string
 }
 
-export interface Location {
+export interface Location extends SoftDeletable {
   id: string
   client_id: string
   city: string
