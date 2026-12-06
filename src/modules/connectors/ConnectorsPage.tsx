@@ -11,7 +11,7 @@ export default function ConnectorsPage() {
     <>
       <PageHeader
         title="Connectors"
-        subtitle="Data sources your agents can use. Credentials are stored in Supabase secrets, never in the browser."
+        subtitle="Data sources your agents can use. Link them per project on the Clients page (each project card → Data connections). Passwords are never stored."
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {CONNECTORS.map((c) => {

@@ -417,11 +417,26 @@ export const agentName = (id: string, useNicknames: boolean) => {
   return useNicknames ? a.displayName : a.roleTitle
 }
 
-/** Which agents usually work on each service – used to pre-select agents for a new project. */
+/** Agents every project gets in auto mode. */
+export const BASE_PROJECT_AGENTS = ['project-manager', 'reporting', 'qa-policy']
+
+/**
+ * Which agents work on each service. Ticking a service in a project (auto mode) assigns these agents.
+ * Edit freely: add custom agent ids too.
+ */
 export const SERVICE_AGENTS: Record<string, string[]> = {
+  web: ['web-dev', 'technical-seo', 'brand-check'],
   google_ads: ['google-ads-manager', 'keyword-research', 'search-terms', 'ad-copy', 'bids-budget', 'tracking-qa'],
-  seo: ['seo-manager', 'technical-seo', 'on-page', 'local-gbp', 'ai-search', 'rank-tracking'],
-  content: ['content-manager', 'content-briefs', 'writer', 'editor', 'social-copy', 'brand-check'],
-  meta_ads: ['meta-ads-manager', 'social-copy'],
-  web: ['web-dev', 'technical-seo'],
+  seo: ['seo-manager', 'technical-seo', 'on-page', 'ai-search', 'rank-tracking', 'content-briefs'],
+  local_seo: ['seo-manager', 'local-gbp', 'rank-tracking'],
+  content: ['content-manager', 'content-briefs', 'writer', 'editor', 'brand-check'],
+  meta_ads: ['meta-ads-manager', 'social-copy', 'audience-psychology'],
+  social_media: ['content-manager', 'social-copy', 'brand-check'],
+  email: ['content-manager', 'writer', 'client-comms'],
+  cro: ['web-dev', 'analytics', 'audience-psychology'],
+}
+
+/** Which services pulled an agent into the project (for "from Google Ads" labels). */
+export function servicesForAgent(agentId: string, services: string[]): string[] {
+  return services.filter((s) => SERVICE_AGENTS[s]?.includes(agentId))
 }

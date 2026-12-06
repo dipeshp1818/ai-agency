@@ -72,19 +72,26 @@ Deno.serve(async (req) => {
   // Gather client context (goals, services, locations) for the agent.
   let context = 'Agency-wide task (no specific client).'
   if (body.client_id) {
-    const [{ data: client }, { data: projects }, { data: locations }] = await Promise.all([
+    const [{ data: client }, { data: projects }, { data: locations }, { data: connections }] = await Promise.all([
       db.from('clients').select('*').eq('id', body.client_id).single(),
-      db.from('projects').select('*').eq('client_id', body.client_id),
-      db.from('locations').select('*').eq('client_id', body.client_id),
+      db.from('projects').select('*').eq('client_id', body.client_id).is('deleted_at', null),
+      db.from('locations').select('*').eq('client_id', body.client_id).is('deleted_at', null),
+      db
+        .from('client_connections')
+        .select('connector_id, account_ref, label, location_id, status, project_id')
+        .eq('client_id', body.client_id)
+        .is('deleted_at', null),
     ])
     if (!client) return json({ error: 'Client not found' }, 404)
     // If a project was chosen, focus on it: its services, target locations, KPI and audience psychology.
     const focus = body.project_id ? projects?.find((p) => p.id === body.project_id) : null
     const focusLocations = focus ? locations?.filter((l) => (focus.target_location_ids ?? []).includes(l.id)) : locations
+    // Each project has its own data sources (GA4, Search Console, GMB, Ads...). Only pass the relevant ones.
+    const focusConnections = focus ? connections?.filter((c) => c.project_id === focus.id) : connections
     context = JSON.stringify(
       focus
-        ? { client, project: focus, target_locations: focusLocations }
-        : { client, projects, locations },
+        ? { client, project: focus, target_locations: focusLocations, data_connections: focusConnections }
+        : { client, projects, locations, data_connections: focusConnections },
       null,
       2,
     )

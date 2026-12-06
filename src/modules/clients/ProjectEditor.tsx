@@ -1,11 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { MapPin, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { DEPARTMENTS, SERVICE_AGENTS, type Department } from '../../config/agents'
+import { Check, MapPin, Plus, Sparkles, Trash2, UserPlus } from 'lucide-react'
+import { AUTONOMY_LABELS, BASE_PROJECT_AGENTS, DEPARTMENTS, SERVICE_AGENTS, servicesForAgent, type AutonomyLevel, type Department } from '../../config/agents'
 import { useAgents } from '../../lib/agents'
 import { usePreferences } from '../../lib/preferences'
 import {
   PSYCHOLOGY_LABELS,
   SERVICE_LABELS,
+  type AgentMode,
   type Location,
   type Project,
   type ProjectInput,
@@ -40,18 +41,37 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
   const [audience, setAudience] = useState(initial?.target_audience ?? '')
   const [services, setServices] = useState<ServiceType[]>(initial?.services ?? [])
   const [locationIds, setLocationIds] = useState<string[]>(initial?.target_location_ids ?? [])
-  const [agentIds, setAgentIds] = useState<string[]>(initial?.agent_ids ?? ['project-manager'])
+  const [agentIds, setAgentIds] = useState<string[]>(initial?.agent_ids ?? [...BASE_PROJECT_AGENTS])
+  const [agentMode, setAgentMode] = useState<AgentMode>(initial?.agent_mode ?? 'auto')
   const [points, setPoints] = useState<PsychologyPoint[]>(initial?.psychology ?? [])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item])
 
-  const suggestAgents = () => {
-    const suggested = new Set(agentIds)
-    suggested.add('project-manager')
-    services.forEach((s) => SERVICE_AGENTS[s]?.forEach((id) => suggested.add(id)))
-    setAgentIds([...suggested].filter((id) => agents.some((a) => a.id === id)))
+  const known = (ids: string[]) => ids.filter((id) => agents.some((a) => a.id === id))
+
+  /** Tick/untick a service. In auto mode its agents are added or removed with it. */
+  const toggleService = (svc: ServiceType) => {
+    const turningOn = !services.includes(svc)
+    const next = turningOn ? [...services, svc] : services.filter((x) => x !== svc)
+    setServices(next)
+    setError(null)
+    if (agentMode !== 'auto') return
+    const svcAgents = known(SERVICE_AGENTS[svc] ?? [])
+    if (turningOn) {
+      setAgentIds((cur) => [...new Set([...cur, ...known(BASE_PROJECT_AGENTS), ...svcAgents])])
+    } else {
+      // Remove agents that only this service needed (keep base agents and agents other ticked services use).
+      const stillNeeded = new Set([...BASE_PROJECT_AGENTS, ...next.flatMap((x) => SERVICE_AGENTS[x] ?? [])])
+      setAgentIds((cur) => cur.filter((id) => stillNeeded.has(id) || !svcAgents.includes(id)))
+    }
+  }
+
+  /** Re-apply the automatic set: base agents + agents for every ticked service (keeps extras you added). */
+  const applyAuto = () => {
+    const auto = known([...BASE_PROJECT_AGENTS, ...services.flatMap((s) => SERVICE_AGENTS[s] ?? [])])
+    setAgentIds((cur) => [...new Set([...cur, ...auto])])
   }
 
   const submit = async (e: FormEvent) => {
@@ -76,6 +96,7 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
         services,
         target_location_ids: locationIds,
         agent_ids: agentIds,
+        agent_mode: agentMode,
         psychology: points,
       })
     } catch (err) {
@@ -124,14 +145,27 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
         </div>
       </Section>
 
-      {/* Services */}
-      <Section title="Services *">
-        <div className="flex flex-wrap gap-2">
-          {(Object.keys(SERVICE_LABELS) as ServiceType[]).map((s) => (
-            <Pill key={s} on={services.includes(s)} onClick={() => { setServices(toggle(services, s)); setError(null) }}>
-              {SERVICE_LABELS[s]}
-            </Pill>
-          ))}
+      {/* Services checklist */}
+      <Section title="Services in this project *" hint={`${services.length} selected`}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(Object.keys(SERVICE_LABELS) as ServiceType[]).map((svc) => {
+            const on = services.includes(svc)
+            const count = known(SERVICE_AGENTS[svc] ?? []).length
+            return (
+              <label
+                key={svc}
+                className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition ${
+                  on ? 'border-indigo-300 bg-indigo-50/60' : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-indigo-600" checked={on} onChange={() => toggleService(svc)} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-slate-900">{SERVICE_LABELS[svc]}</span>
+                  <span className="block text-xs text-slate-500">{count} agent{count === 1 ? '' : 's'}{agentMode === 'auto' ? ' assigned automatically' : ' suggested'}</span>
+                </span>
+              </label>
+            )
+          })}
         </div>
       </Section>
 
@@ -165,15 +199,44 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
       </Section>
 
       {/* Agents */}
-      <Section
-        title="Assigned agents *"
-        hint={`${agentIds.length} selected`}
-        action={
-          <button type="button" onClick={suggestAgents} disabled={services.length === 0} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">
-            <Sparkles className="h-3.5 w-3.5" /> Suggest for selected services
-          </button>
-        }
-      >
+      <Section title="Agents on this project *" hint={`${agentIds.length} assigned`}>
+        <div className="mb-4 grid gap-2 sm:grid-cols-2">
+          {([
+            ['auto', 'Assign automatically from services', 'Ticking a service adds its agents; unticking removes them. You can still add or remove any agent.'],
+            ['manual', "I'll choose agents myself", 'Services never change the list. Pick exactly the agents you want.'],
+          ] as [AgentMode, string, string][]).map(([mode, title, text]) => (
+            <label
+              key={mode}
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 ${agentMode === mode ? 'border-indigo-300 bg-indigo-50/60' : 'border-slate-200'}`}
+            >
+              <input
+                type="radio"
+                name="agent-mode"
+                className="mt-0.5 h-4 w-4 accent-indigo-600"
+                checked={agentMode === mode}
+                onChange={() => setAgentMode(mode)}
+              />
+              <span>
+                <span className="block text-sm font-medium">{title}</span>
+                <span className="block text-xs text-slate-500">{text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+
+        <div className="mb-3 flex flex-wrap gap-3">
+          {agentMode === 'auto' && services.length > 0 && (
+            <button type="button" onClick={applyAuto} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline">
+              <Sparkles className="h-3.5 w-3.5" /> Add all agents for ticked services
+            </button>
+          )}
+          {agentIds.length > 0 && (
+            <button type="button" onClick={() => setAgentIds([])} className="text-xs font-medium text-slate-500 hover:underline">
+              Clear all agents
+            </button>
+          )}
+        </div>
+
         <div className="space-y-3">
           {(Object.keys(DEPARTMENTS) as Department[]).map((d) => {
             const list = agents.filter((a) => a.department === d)
@@ -182,18 +245,30 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
               <div key={d}>
                 <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">{DEPARTMENTS[d].label}</p>
                 <div className="flex flex-wrap gap-2">
-                  {list.map((a) => (
-                    <Pill key={a.id} on={agentIds.includes(a.id)} onClick={() => { setAgentIds(toggle(agentIds, a.id)); setError(null) }} title={a.description}>
-                      {useNicknames ? a.displayName : a.roleTitle}
-                      {useNicknames && <span className="opacity-60">· {a.roleTitle}</span>}
-                      {a.status === 'planned' && <span className="opacity-60">(planned)</span>}
-                    </Pill>
-                  ))}
+                  {list.map((a) => {
+                    const from = servicesForAgent(a.id, services)
+                    return (
+                      <Pill
+                        key={a.id}
+                        on={agentIds.includes(a.id)}
+                        onClick={() => { setAgentIds(toggle(agentIds, a.id)); setError(null) }}
+                        title={`${a.description}${from.length ? `\nUsed for: ${from.map((f) => SERVICE_LABELS[f as ServiceType]).join(', ')}` : ''}`}
+                      >
+                        {agentIds.includes(a.id) && <Check className="h-3 w-3" aria-hidden="true" />}
+                        {useNicknames ? a.displayName : a.roleTitle}
+                        {useNicknames && <span className="opacity-60">· {a.roleTitle}</span>}
+                        {a.custom && <span className="opacity-60">(custom)</span>}
+                        {a.status === 'planned' && !a.custom && <span className="opacity-60">(planned)</span>}
+                      </Pill>
+                    )
+                  })}
                 </div>
               </div>
             )
           })}
         </div>
+
+        <NewAgentInline onCreated={(id) => setAgentIds((cur) => [...new Set([...cur, id])])} />
       </Section>
 
       {/* Psychology */}
@@ -207,6 +282,76 @@ export default function ProjectEditor({ clientId, locations, initial, onSave, on
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+function NewAgentInline({ onCreated }: { onCreated: (id: string) => void }) {
+  const { agents, addAgent } = useAgents()
+  const { useNicknames } = usePreferences()
+  const [open, setOpen] = useState(false)
+  const [role, setRole] = useState('')
+  const [nick, setNick] = useState('')
+  const [department, setDepartment] = useState<Department>('shared')
+  const [reportsTo, setReportsTo] = useState('project-manager')
+  const [autonomy, setAutonomy] = useState<AutonomyLevel>(2)
+  const [description, setDescription] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline">
+        <UserPlus className="h-3.5 w-3.5" /> Create a new agent and add it to this project
+      </button>
+    )
+  }
+
+  const create = async () => {
+    if (!role.trim()) return setError('Enter the role, e.g. "Email marketing".')
+    if (!description.trim()) return setError('Describe what this agent does.')
+    setBusy(true)
+    try {
+      const a = await addAgent({
+        display_name: nick.trim() || role.trim(),
+        role_title: role.trim(),
+        department,
+        reports_to: reportsTo || null,
+        description: description.trim(),
+        autonomy,
+      })
+      onCreated(a.id)
+      setOpen(false); setRole(''); setNick(''); setDescription(''); setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the agent.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/40 p-3">
+      <p className="mb-2 text-sm font-medium">New agent</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input className="input" aria-label="Role" placeholder="Role * (e.g. Email marketing)" value={role} onChange={(e) => { setRole(e.target.value); setError(null) }} />
+        <input className="input" aria-label="Nickname" placeholder="Nickname (internal)" value={nick} onChange={(e) => setNick(e.target.value)} />
+        <select className="input" aria-label="Department" value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
+          {(Object.keys(DEPARTMENTS) as Department[]).map((d) => <option key={d} value={d}>{DEPARTMENTS[d].label}</option>)}
+        </select>
+        <select className="input" aria-label="Reports to" value={reportsTo} onChange={(e) => setReportsTo(e.target.value)}>
+          <option value="">Reports to nobody</option>
+          {agents.map((a) => <option key={a.id} value={a.id}>Reports to {useNicknames ? a.displayName : a.roleTitle}</option>)}
+        </select>
+        <select className="input" aria-label="Autonomy" value={autonomy} onChange={(e) => setAutonomy(Number(e.target.value) as AutonomyLevel)}>
+          {([1, 2, 3, 4] as AutonomyLevel[]).map((n) => <option key={n} value={n}>Autonomy: {AUTONOMY_LABELS[n]}</option>)}
+        </select>
+        <input className="input" aria-label="What it does" placeholder="What does it do? *" value={description} onChange={(e) => { setDescription(e.target.value); setError(null) }} />
+      </div>
+      <div className="mt-2"><ErrorNote message={error} /></div>
+      <div className="mt-2 flex gap-2">
+        <button type="button" className="btn-primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create and add'}</button>
+        <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </div>
   )
 }
 

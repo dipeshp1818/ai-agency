@@ -12,11 +12,16 @@ export interface ConnectorDefinition {
   description: string
   status: 'available' | 'planned'
   setupDoc: string
+  /** What to type when linking this source to a project */
+  refLabel: string
+  refPlaceholder: string
 }
 
 export const CONNECTORS: ConnectorDefinition[] = [
   {
     id: 'ga4',
+    refLabel: 'GA4 property ID',
+    refPlaceholder: 'e.g. 312345678',
     name: 'Google Analytics 4',
     category: 'Analytics',
     description: 'Sessions, conversions, channels and landing pages.',
@@ -25,6 +30,8 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'gsc',
+    refLabel: 'Search Console property',
+    refPlaceholder: 'e.g. sc-domain:example.in or https://example.in/',
     name: 'Google Search Console',
     category: 'Search',
     description: 'Queries, clicks, impressions, positions and indexing.',
@@ -33,6 +40,8 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'google-ads',
+    refLabel: 'Google Ads customer ID',
+    refPlaceholder: 'e.g. 123-456-7890',
     name: 'Google Ads',
     category: 'Advertising',
     description: 'Campaigns, keywords, search terms, budgets. Needs an approved developer token.',
@@ -41,6 +50,8 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'meta-ads',
+    refLabel: 'Meta ad account ID',
+    refPlaceholder: 'e.g. act_1234567890',
     name: 'Meta Ads',
     category: 'Advertising',
     description: 'Facebook and Instagram campaigns, ad sets, creatives.',
@@ -49,7 +60,9 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'gbp',
-    name: 'Google Business Profile',
+    refLabel: 'Business Profile name or ID',
+    refPlaceholder: 'e.g. SmileCare Dental – Baner',
+    name: 'Google Business Profile (GMB)',
     category: 'Local',
     description: 'Locations, reviews, posts and local performance.',
     status: 'planned',
@@ -57,6 +70,8 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'crm',
+    refLabel: 'CRM account / pipeline',
+    refPlaceholder: 'e.g. HubSpot portal 1234567',
     name: 'CRM',
     category: 'CRM',
     description: 'Leads, deal stages and lost reasons (HubSpot, Zoho, etc.).',
@@ -65,6 +80,8 @@ export const CONNECTORS: ConnectorDefinition[] = [
   },
   {
     id: 'website',
+    refLabel: 'Website URL',
+    refPlaceholder: 'e.g. https://example.in',
     name: 'Website / CMS',
     category: 'Website',
     description: 'Crawl pages, check speed, publish drafts (WordPress etc.).',

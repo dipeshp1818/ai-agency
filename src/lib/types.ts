@@ -4,15 +4,49 @@ export interface SoftDeletable {
   deleted_by?: string | null
 }
 
-export type ServiceType = 'google_ads' | 'seo' | 'content' | 'meta_ads' | 'web'
+export type ServiceType =
+  | 'web'
+  | 'google_ads'
+  | 'seo'
+  | 'local_seo'
+  | 'content'
+  | 'meta_ads'
+  | 'social_media'
+  | 'email'
+  | 'cro'
 
+/** Order here = order of the checklist in the project form. Old IDs never change. */
 export const SERVICE_LABELS: Record<ServiceType, string> = {
+  web: 'Website development',
   google_ads: 'Google Ads',
-  seo: 'AI SEO',
-  content: 'Content',
-  meta_ads: 'Meta Ads',
-  web: 'Website',
+  seo: 'SEO / AI SEO',
+  local_seo: 'Local SEO & Google Business Profile (GMB)',
+  content: 'Content writing',
+  meta_ads: 'Meta Ads (Facebook & Instagram)',
+  social_media: 'Social media management',
+  email: 'Email marketing',
+  cro: 'Conversion rate optimisation (CRO)',
 }
+
+export type AgentMode = 'auto' | 'manual'
+
+/** A data source linked to one project (GA4 property, Search Console site, GMB profile…). */
+export interface ProjectConnection extends SoftDeletable {
+  id: string
+  client_id: string
+  project_id: string | null
+  location_id: string | null
+  connector_id: string
+  account_ref: string
+  label: string
+  notes: string
+  status: 'pending' | 'connected' | 'error' | 'disconnected'
+  last_synced_at: string | null
+  last_error: string | null
+  created_at: string
+}
+
+export type NewProjectConnection = Pick<ProjectConnection, 'client_id' | 'project_id' | 'location_id' | 'connector_id' | 'account_ref' | 'label' | 'notes'>
 
 export type ClientStatus = 'onboarding' | 'active' | 'paused'
 
@@ -59,6 +93,7 @@ export interface Project extends SoftDeletable {
   target_audience: string
   target_location_ids: string[]
   agent_ids: string[]
+  agent_mode: AgentMode
   psychology: PsychologyPoint[]
   created_at: string
 }

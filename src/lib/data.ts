@@ -16,6 +16,8 @@ import type {
   CustomAgent,
   NewCustomAgent,
   ProjectInput,
+  ProjectConnection,
+  NewProjectConnection,
   NewTask,
   Project,
   TaskStatus,
@@ -28,6 +30,7 @@ type Tables = {
   agent_tasks: AgentTask
   activity_log: ActivityItem
   custom_agents: CustomAgent
+  client_connections: ProjectConnection
 }
 
 // ---------- Demo store (localStorage) ----------
@@ -57,6 +60,7 @@ function seed(): { [K in keyof Tables]: Tables[K][] } {
         target_audience: 'Working professionals 25–45 and parents booking for children',
         target_location_ids: [pune, mumbai],
         agent_ids: ['project-manager', 'google-ads-manager', 'search-terms', 'seo-manager', 'technical-seo', 'content-manager', 'content-briefs'],
+        agent_mode: 'manual',
         psychology: [
           point('fear', 'Afraid treatment will be painful', 'Google reviews'),
           point('objection', 'Worried about hidden costs after the first visit', 'Call notes'),
@@ -72,6 +76,7 @@ function seed(): { [K in keyof Tables]: Tables[K][] } {
         target_audience: 'First-time home buyers, families moving from rented flats',
         target_location_ids: [ahmedabad],
         agent_ids: ['project-manager', 'google-ads-manager', 'ad-copy', 'content-manager'],
+        agent_mode: 'manual',
         psychology: [
           point('desire', 'Own a home before children start school', 'Assumption'),
           point('objection', 'Not sure the builder will deliver on time', 'Sales team'),
@@ -96,6 +101,7 @@ function seed(): { [K in keyof Tables]: Tables[K][] } {
       { id: uid(), actor: 'Captain America', action: 'Created onboarding plan for UrbanNest Realty', created_at: daysAgo(4) },
     ],
     custom_agents: [],
+    client_connections: [],
   }
 }
 
@@ -118,7 +124,7 @@ function demoWrite<K extends keyof Tables>(table: K, rows: Tables[K][]) {
 }
 
 export function resetDemoData() {
-  for (const t of ['clients', 'projects', 'locations', 'agent_tasks', 'activity_log', 'custom_agents']) {
+  for (const t of ['clients', 'projects', 'locations', 'agent_tasks', 'activity_log', 'custom_agents', 'client_connections']) {
     localStorage.removeItem(DEMO_PREFIX + t)
   }
 }
@@ -129,7 +135,7 @@ const byNewest = <T extends { created_at: string }>(rows: T[]) =>
   [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at))
 
 /** Tables where "delete" moves the item to Trash (restorable) instead of removing it. */
-const SOFT_DELETE_TABLES = ['clients', 'projects', 'locations', 'custom_agents'] as const
+const SOFT_DELETE_TABLES = ['clients', 'projects', 'locations', 'custom_agents', 'client_connections'] as const
 export type TrashTable = (typeof SOFT_DELETE_TABLES)[number]
 const isSoft = (t: string): t is TrashTable => (SOFT_DELETE_TABLES as readonly string[]).includes(t)
 
@@ -200,6 +206,7 @@ function normalizeProject(p: Project): Project {
     target_audience: p.target_audience ?? '',
     target_location_ids: p.target_location_ids ?? [],
     agent_ids: p.agent_ids ?? [],
+    agent_mode: p.agent_mode === 'manual' ? 'manual' : 'auto',
     psychology: Array.isArray(p.psychology) ? p.psychology : [],
   }
 }
@@ -237,15 +244,24 @@ export const api = {
     create: (a: NewCustomAgent) => insert('custom_agents', a),
     remove: (id: string) => moveToTrash('custom_agents', id),
   },
+  connections: {
+    /** Data sources linked to one project (GA4, Search Console, GMB, Ads, Meta, CRM, website). */
+    list: (projectId: string) => list('client_connections', { column: 'project_id', value: projectId }),
+    listByClient: (clientId: string) => list('client_connections', { column: 'client_id', value: clientId }),
+    create: (c: NewProjectConnection) => insert('client_connections', { ...c, status: 'pending' }),
+    setStatus: (id: string, status: ProjectConnection['status']) => update('client_connections', id, { status }),
+    remove: (id: string) => moveToTrash('client_connections', id),
+  },
   trash: {
     list: async () => {
-      const [clients, projects, locations, agents] = await Promise.all([
+      const [clients, projects, locations, agents, connections] = await Promise.all([
         list('clients', undefined, { deleted: true }),
         list('projects', undefined, { deleted: true }),
         list('locations', undefined, { deleted: true }),
         list('custom_agents', undefined, { deleted: true }),
+        list('client_connections', undefined, { deleted: true }),
       ])
-      return { clients, projects, locations, agents }
+      return { clients, projects, locations, agents, connections }
     },
     restore: (table: TrashTable, id: string) => restoreFromTrash(table, id),
   },

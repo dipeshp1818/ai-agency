@@ -5,6 +5,9 @@ import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, PageHeader, Spinner } from '../../components/ui'
 import { timeAgo } from '../../lib/format'
+import { CONNECTORS } from '../../config/connectors'
+
+const CONNECTOR_NAME = (id: string) => CONNECTORS.find((c) => c.id === id)?.name ?? id
 
 interface TrashRow {
   table: TrashTable
@@ -28,6 +31,7 @@ export default function TrashPage() {
       ...trash.clients.map((c) => ({ table: 'clients' as const, id: c.id, kind: 'Client', name: c.name, detail: c.industry || '', deletedAt: c.deleted_at ?? '', deletedBy: c.deleted_by ?? '' })),
       ...trash.projects.map((p) => ({ table: 'projects' as const, id: p.id, kind: 'Project', name: p.name, detail: clientName(p.client_id), deletedAt: p.deleted_at ?? '', deletedBy: p.deleted_by ?? '' })),
       ...trash.locations.map((l) => ({ table: 'locations' as const, id: l.id, kind: 'Location', name: l.city, detail: clientName(l.client_id), deletedAt: l.deleted_at ?? '', deletedBy: l.deleted_by ?? '' })),
+      ...trash.connections.map((c) => ({ table: 'client_connections' as const, id: c.id, kind: 'Connection', name: `${CONNECTOR_NAME(c.connector_id)}: ${c.account_ref}`, detail: clientName(c.client_id), deletedAt: c.deleted_at ?? '', deletedBy: c.deleted_by ?? '' })),
       ...trash.agents.map((a) => ({ table: 'custom_agents' as const, id: a.id, kind: 'Agent', name: a.display_name, detail: a.role_title, deletedAt: a.deleted_at ?? '', deletedBy: a.deleted_by ?? '' })),
     ]
     return rows.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
@@ -50,7 +54,7 @@ export default function TrashPage() {
     <>
       <PageHeader
         title="Trash"
-        subtitle="Deleted clients, projects, locations and agents stay here and can be restored. Nothing is lost."
+        subtitle="Deleted clients, projects, locations, connections and agents stay here and can be restored. Nothing is lost."
       />
       {loading && <Spinner />}
       <ErrorNote message={loadError ?? error} />

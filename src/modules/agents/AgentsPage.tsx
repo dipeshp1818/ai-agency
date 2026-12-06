@@ -218,12 +218,13 @@ function AssignTask() {
   const clientProjects = data?.projects.filter((p) => p.client_id === clientId) ?? []
   const project = clientProjects.find((p) => p.id === projectId)
   // When a project is chosen, offer its assigned agents first.
-  const choices = agents.filter((a) => (a.status === 'active' || a.custom) && (!project || project.agent_ids.includes(a.id)))
+  // On a project: every agent assigned to it can take tasks. Agency-wide: active and custom agents.
+  const choices = project ? agents.filter((a) => project.agent_ids.includes(a.id)) : agents.filter((a) => a.status === 'active' || a.custom)
   const selectedAgent = choices.find((a) => a.id === agentId) ?? choices[0]
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!selectedAgent) return setError(project ? 'This project has no active agents assigned. Edit the project to add some.' : 'No active agents available.')
+    if (!selectedAgent) return setError(project ? 'This project has no agents assigned. Edit the project to add some.' : 'No active agents available.')
     if (!instruction.trim()) return setError('Describe what the agent should do.')
     setBusy(true)
     try {
@@ -262,7 +263,7 @@ function AssignTask() {
         <div>
           <label className="label" htmlFor="t-agent">Agent</label>
           <select id="t-agent" className="input" value={selectedAgent?.id ?? ''} onChange={(e) => setAgentId(e.target.value)}>
-            {choices.length === 0 && <option value="">No active agents on this project</option>}
+            {choices.length === 0 && <option value="">No agents on this project</option>}
             {choices.map((a) => (
               <option key={a.id} value={a.id}>{useNicknames ? `${a.displayName} (${a.roleTitle})` : a.roleTitle}</option>
             ))}

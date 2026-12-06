@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth'
 import { PSYCHOLOGY_LABELS, SERVICE_LABELS, type ClientStatus, type Location, type Project, type PsychologyCategory } from '../../lib/types'
 import { useAgents } from '../../lib/agents'
 import ProjectEditor from './ProjectEditor'
+import ProjectConnections from './ProjectConnections'
 import { EmptyState, ErrorNote, PageHeader, Spinner } from '../../components/ui'
 import { formatINR } from '../../lib/format'
 
@@ -340,7 +341,7 @@ function ProjectCard({ project: p, clientId, locations, onEdit, onDelete }: {
           {targetLocs.length === 0 ? <span className="text-xs text-slate-400">None selected</span> :
             targetLocs.map((l) => <span key={l.id} className="badge bg-sky-50 text-sky-700"><MapPin className="mr-1 h-3 w-3" />{l.city}</span>)}
         </Row>
-        <Row label="Agents">
+        <Row label={p.agent_mode === 'manual' ? 'Agents (manual)' : 'Agents (auto)'}>
           {p.agent_ids.length === 0 ? <span className="text-xs text-slate-400">None assigned</span> :
             p.agent_ids.map((id) => <span key={id} className="badge bg-indigo-50 text-indigo-700">{nameOf(id)}</span>)}
         </Row>
@@ -369,6 +370,8 @@ function ProjectCard({ project: p, clientId, locations, onEdit, onDelete }: {
           ))}
         </ul>
       )}
+
+      <ProjectConnections clientId={clientId} projectId={p.id} projectName={p.name} locations={locations} />
     </li>
   )
 }
@@ -376,7 +379,7 @@ function ProjectCard({ project: p, clientId, locations, onEdit, onDelete }: {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-3">
-      <dt className="w-24 shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500 pt-0.5">{label}</dt>
+      <dt className="w-28 shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500 pt-0.5">{label}</dt>
       <dd className="flex flex-wrap items-center gap-1.5">{children}</dd>
     </div>
   )
