@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { isDemoMode, supabase } from './supabase'
+import { friendlyError } from './errors'
 
 export interface AppUser {
   id: string
@@ -17,6 +18,9 @@ interface AuthContextValue {
   /** true after the user opens the link in a password-reset email */
   recovering: boolean
   updatePassword: (password: string) => Promise<void>
+  /** null while checking; false = signed in but email is not on the team list */
+  isTeamMember: boolean | null
+  resendConfirmation: (email: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -39,6 +43,7 @@ function nameFromEmail(email: string) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isTeamMember, setIsTeamMember] = useState<boolean | null>(null)
   const [recovering, setRecovering] = useState(
     () => typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
   )
@@ -71,7 +76,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
+  // Check the team list whenever the signed-in user changes.
+  useEffect(() => {
+    if (!user) {
+      setIsTeamMember(null)
+      return
+    }
+    if (isDemoMode || !supabase) {
+      setIsTeamMember(true)
+      return
+    }
+    let cancelled = false
+    setIsTeamMember(null)
+    supabase.rpc('is_team_member').then(({ data, error }) => {
+      if (cancelled) return
+      // If the check itself fails (e.g. network), don't lock the user out; the database still protects the data.
+      setIsTeamMember(error ? true : data === true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
   const value: AuthContextValue = {
+    isTeamMember,
+
+    async resendConfirmation(email) {
+      if (!email) throw new Error('Enter your email first.')
+      if (isDemoMode || !supabase) return
+      const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: window.location.origin } })
+      if (error) throw new Error(friendlyError(error.message))
+    },
+
     user,
     loading,
     recovering,
@@ -83,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       const { error } = await supabase.auth.updateUser({ password })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
       setRecovering(false)
     },
 
@@ -96,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
     },
 
     async signUp(email, password, fullName) {
@@ -112,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: { data: { full_name: fullName }, emailRedirectTo: window.location.origin },
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
       return { needsConfirmation: !data.session }
     },
 
@@ -132,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/reset-password`,
       })
-      if (error) throw new Error(error.message)
+      if (error) throw new Error(friendlyError(error.message))
     },
   }
 

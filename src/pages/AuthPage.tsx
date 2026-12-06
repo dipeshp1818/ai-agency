@@ -5,7 +5,7 @@ import { allowSignup, isDemoMode } from '../lib/supabase'
 import { ErrorNote } from '../components/ui'
 
 export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
-  const { signIn, signUp } = useAuth()
+  const { signIn, signUp, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/'
@@ -91,6 +91,23 @@ export default function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
               </div>
 
               <ErrorNote message={error} />
+              {error?.includes('not confirmed') && (
+                <button
+                  type="button"
+                  className="text-sm font-medium text-indigo-600 hover:underline"
+                  onClick={async () => {
+                    try {
+                      await resendConfirmation(email.trim())
+                      setError(null)
+                      setInfo('Confirmation email sent again. Check your inbox and spam folder.')
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Could not resend the email.')
+                    }
+                  }}
+                >
+                  Resend confirmation email
+                </button>
+              )}
               {info && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{info}</p>}
 
               <button type="submit" className="btn-primary w-full" disabled={busy}>

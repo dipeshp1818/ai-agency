@@ -1,15 +1,17 @@
 import { Suspense, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import { MODULES } from '../modules/registry'
 import { useAuth } from '../lib/auth'
 import { isDemoMode } from '../lib/supabase'
 import { Spinner } from './ui'
 import { initials } from '../lib/format'
+import ErrorBoundary from './ErrorBoundary'
 
 export default function Layout() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
 
   const handleSignOut = async () => {
@@ -106,9 +108,11 @@ export default function Layout() {
 
         <main className="flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8">
           <div className="mx-auto max-w-6xl">
-            <Suspense fallback={<Spinner />}>
-              <Outlet />
-            </Suspense>
+            <ErrorBoundary key={location.pathname}>
+              <Suspense fallback={<Spinner />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </main>
       </div>

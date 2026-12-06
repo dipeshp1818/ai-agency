@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { usePreferences } from '../../lib/preferences'
 import { isDemoMode, supabase } from '../../lib/supabase'
 import { resetDemoData } from '../../lib/data'
+import { friendlyError } from '../../lib/errors'
 import { ErrorNote, PageHeader } from '../../components/ui'
 
 export default function SettingsPage() {
@@ -21,7 +22,7 @@ export default function SettingsPage() {
     if (password.length < 8) return setError('Password must be at least 8 characters.')
     if (isDemoMode || !supabase) return setMsg('Demo mode: password changes work once Supabase is connected.')
     const { error } = await supabase.auth.updateUser({ password })
-    if (error) return setError(error.message)
+    if (error) return setError(friendlyError(error.message))
     setPassword('')
     setMsg('Password updated.')
   }

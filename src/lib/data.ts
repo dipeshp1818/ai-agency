@@ -4,6 +4,7 @@
  * with Supabase keys it reads and writes your Supabase database (see supabase/migrations).
  */
 import { isDemoMode, supabase } from './supabase'
+import { friendlyError } from './errors'
 import type {
   ActivityItem,
   PsychologyPoint,
@@ -136,7 +137,7 @@ async function list<K extends keyof Tables>(table: K, filter?: { column: string;
   let q = supabase.from(table).select('*').order('created_at', { ascending: false })
   if (filter) q = q.eq(filter.column, filter.value)
   const { data, error } = await q
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error.message))
   return (data ?? []) as Tables[K][]
 }
 
@@ -147,7 +148,7 @@ async function insert<K extends keyof Tables>(table: K, values: Partial<Tables[K
     return row
   }
   const { data, error } = await supabase.from(table).insert(values as never).select().single()
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error.message))
   return data as Tables[K]
 }
 
@@ -157,7 +158,7 @@ async function update<K extends keyof Tables>(table: K, id: string, values: Part
     return
   }
   const { error } = await supabase.from(table).update(values as never).eq('id', id)
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error.message))
 }
 
 async function remove<K extends keyof Tables>(table: K, id: string) {
@@ -166,7 +167,7 @@ async function remove<K extends keyof Tables>(table: K, id: string) {
     return
   }
   const { error } = await supabase.from(table).delete().eq('id', id)
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(friendlyError(error.message))
 }
 
 /** Older rows (created before these fields existed) get safe defaults. */
@@ -273,7 +274,7 @@ export async function runAgent(
     if (/Failed to send a request/i.test(message)) {
       message = 'Could not reach the agent runner. Check that the run-agent Edge Function is deployed in Supabase.'
     }
-    throw new Error(message)
+    throw new Error(friendlyError(message))
   }
   return data as AgentTask
 }
