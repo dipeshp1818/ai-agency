@@ -50,6 +50,8 @@ export type NewProjectConnection = Pick<ProjectConnection, 'client_id' | 'projec
 
 export type ClientStatus = 'onboarding' | 'active' | 'paused'
 
+export type ContractType = 'retainer' | 'project' | 'hourly' | 'trial'
+
 export interface Client extends SoftDeletable {
   id: string
   name: string
@@ -57,6 +59,11 @@ export interface Client extends SoftDeletable {
   website: string
   status: ClientStatus
   created_at: string
+  contract_type?: ContractType
+  monthly_retainer?: number
+  account_manager_email?: string | null
+  country?: string
+  notes?: string
 }
 
 export type PsychologyCategory = 'pain' | 'desire' | 'fear' | 'objection' | 'trust' | 'trigger'

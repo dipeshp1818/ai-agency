@@ -1,110 +1,116 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ExternalLink, MapPin, Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { MapPin, Pencil, Plus, Search, Send, Trash2 } from 'lucide-react'
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
 import { PSYCHOLOGY_LABELS, SERVICE_LABELS, type ClientStatus, type Location, type Project, type PsychologyCategory } from '../../lib/types'
 import { useAgents } from '../../lib/agents'
+import { clientHealth, loadWorkspace } from '../../lib/insights'
 import ProjectEditor from './ProjectEditor'
 import ProjectConnections from './ProjectConnections'
 import { EmptyState, ErrorNote, PageHeader, Spinner } from '../../components/ui'
-import { formatINR } from '../../lib/format'
+import { formatINR, initials } from '../../lib/format'
 
-const STATUS_STYLE: Record<ClientStatus, string> = {
+export const STATUS_STYLE: Record<ClientStatus, string> = {
   active: 'bg-emerald-50 text-emerald-700',
   onboarding: 'bg-sky-50 text-sky-700',
   paused: 'bg-slate-100 text-slate-600',
 }
 
+export const healthColor = (score: number) => (score >= 80 ? 'text-emerald-700' : score >= 50 ? 'text-amber-700' : 'text-red-700')
+export const healthBar = (score: number) => (score >= 80 ? 'bg-emerald-500' : score >= 50 ? 'bg-amber-500' : 'bg-red-500')
+
+/** All clients as cards with health score. Click a client to open its page. */
 export default function ClientsPage() {
   const { user } = useAuth()
-  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [showAdd, setShowAdd] = useState(false)
-  const { data: clients, loading, error, reload } = useAsync(() => api.clients.list())
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<'all' | ClientStatus>('all')
+  const { data, loading, error } = useAsync(() => loadWorkspace())
 
-  const selectedId = params.get('id') ?? clients?.[0]?.id ?? null
-  const selected = clients?.find((c) => c.id === selectedId) ?? null
+  const clients = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return (data?.clients ?? []).filter(
+      (c) => (status === 'all' || c.status === status) && (!q || c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q)),
+    )
+  }, [data, query, status])
 
   return (
     <>
       <PageHeader
         title="Clients"
-        subtitle="Every client, its projects, services and locations."
-        actions={
-          <button className="btn-primary" onClick={() => setShowAdd((v) => !v)}>
-            <Plus className="h-4 w-4" /> Add client
-          </button>
-        }
+        subtitle="Every client with its health, projects, team and agents."
+        actions={<button className="btn-primary" onClick={() => setShowAdd((v) => !v)}><Plus className="h-4 w-4" /> Add client</button>}
       />
 
       {showAdd && (
         <AddClientForm
           onCancel={() => setShowAdd(false)}
           onSaved={async (id, name) => {
-            setShowAdd(false)
             await api.activity.log(user?.fullName ?? 'Team', `Added client ${name}`)
-            await reload()
-            setParams({ id })
+            navigate(`/clients/${id}`)
           }}
         />
       )}
 
+      <div className="mb-4 flex flex-wrap gap-2">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <input className="input pl-9" placeholder="Search clients" aria-label="Search clients" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <select className="input w-auto" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+          <option value="all">All statuses</option>
+          <option value="active">Active</option>
+          <option value="onboarding">Onboarding</option>
+          <option value="paused">Paused</option>
+        </select>
+      </div>
+
       {loading && <Spinner />}
       <ErrorNote message={error} />
 
-      {clients && clients.length === 0 && !showAdd && (
+      {data && data.clients.length === 0 && !showAdd && (
         <EmptyState
           title="No clients yet"
-          text="Add your first client to start assigning agents."
+          text="Add your first client to start assigning projects, people and agents."
           action={<button className="btn-primary" onClick={() => setShowAdd(true)}><Plus className="h-4 w-4" /> Add client</button>}
         />
       )}
 
-      {clients && clients.length > 0 && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <ul className="card divide-y divide-slate-100 self-start">
-            {clients.map((c) => (
-              <li key={c.id}>
-                <button
-                  onClick={() => setParams({ id: c.id })}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
-                    c.id === selectedId ? 'bg-indigo-50' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{c.name}</p>
-                    <p className="text-xs text-slate-500">{c.industry || 'No industry set'}</p>
-                  </div>
-                  <span className={`badge ${STATUS_STYLE[c.status]}`}>{c.status}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          <div className="lg:col-span-2">
-            {selected && (
-              <ClientDetail
-                key={selected.id}
-                clientId={selected.id}
-                name={selected.name}
-                industry={selected.industry}
-                website={selected.website}
-                status={selected.status}
-                onStatusChange={async (status) => {
-                  await api.clients.update(selected.id, { status })
-                  await reload()
-                }}
-                onDeleted={async () => {
-                  await api.activity.log(user?.fullName ?? 'Team', `Moved client ${selected.name} to Trash`)
-                  setParams({})
-                  await reload()
-                }}
-              />
-            )}
-          </div>
-        </div>
-      )}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {data && clients.map((c) => {
+          const h = clientHealth(c.id, data, c)
+          const projects = data.projects.filter((p) => p.client_id === c.id)
+          const services = [...new Set(projects.flatMap((p) => p.services))]
+          const open = data.tasks.filter((t) => t.client_id === c.id && t.status !== 'done').length
+          return (
+            <Link key={c.id} to={`/clients/${c.id}`} className="card flex flex-col p-5 transition hover:border-indigo-300">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{initials(c.name)}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{c.name}</p>
+                  <p className="truncate text-xs text-slate-500">{c.industry || 'No industry set'}</p>
+                </div>
+                <span className={`badge ${STATUS_STYLE[c.status]}`}>{c.status}</span>
+              </div>
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500">Health</span>
+                  <span className={`font-semibold ${healthColor(h.score)}`}>{h.score}/100 · {h.label}</span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${healthBar(h.score)}`} style={{ width: `${h.score}%` }} /></div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1">
+                {services.slice(0, 4).map((s) => <span key={s} className="badge bg-slate-100 text-slate-700">{SERVICE_LABELS[s] ?? s}</span>)}
+                {services.length > 4 && <span className="badge bg-slate-100 text-slate-600">+{services.length - 4}</span>}
+              </div>
+              <p className="mt-3 text-xs text-slate-500">{projects.length} project{projects.length === 1 ? '' : 's'} · {open} open task{open === 1 ? '' : 's'}</p>
+            </Link>
+          )
+        })}
+      </div>
     </>
   )
 }
@@ -156,58 +162,20 @@ function AddClientForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (
   )
 }
 
-interface DetailProps {
-  clientId: string
-  name: string
-  industry: string
-  website: string
-  status: ClientStatus
-  onStatusChange: (s: ClientStatus) => void
-  onDeleted: () => void
-}
-
-function ClientDetail({ clientId, name, industry, website, status, onStatusChange, onDeleted }: DetailProps) {
+/** Projects + locations of one client (used as the "Projects" tab on the client page). */
+export function ClientProjectsTab({ clientId, clientName }: { clientId: string; clientName: string }) {
   const { data, loading, error, reload } = useAsync(async () => {
     const [projects, locations] = await Promise.all([api.projects.list(clientId), api.locations.list(clientId)])
     return { projects, locations }
   }, [clientId])
 
-  const remove = async () => {
-    if (!window.confirm(`Move ${name} to Trash? You can restore it any time from the Trash page.`)) return
-    await api.clients.remove(clientId)
-    onDeleted()
-  }
-
   return (
     <div className="space-y-6">
-      <section className="card p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">{name}</h2>
-            <p className="text-sm text-slate-500">{industry || 'No industry set'}</p>
-            {website && (
-              <a href={website} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline">
-                {website.replace(/^https?:\/\//, '')} <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <select className="input w-auto" value={status} onChange={(e) => onStatusChange(e.target.value as ClientStatus)} aria-label="Client status">
-              <option value="onboarding">Onboarding</option>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-            </select>
-            <button className="btn-danger" onClick={remove} aria-label="Delete client"><Trash2 className="h-4 w-4" /></button>
-          </div>
-        </div>
-      </section>
-
       {loading && <Spinner />}
       <ErrorNote message={error} />
-
       {data && (
         <>
-          <ProjectsSection clientId={clientId} clientName={name} projects={data.projects} locations={data.locations} onChange={reload} />
+          <ProjectsSection clientId={clientId} clientName={clientName} projects={data.projects} locations={data.locations} onChange={reload} />
           <LocationsSection clientId={clientId} locations={data.locations} onChange={reload} />
         </>
       )}

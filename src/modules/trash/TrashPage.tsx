@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { api, type TrashTable } from '../../lib/data'
+import { backlinksDb, clientMembersDb, contentDb, documentsDb, goalsDb, keywordsDb, socialDb, tasksDb, timeDb, type Collection, type Row } from '../../lib/collections'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
 import { EmptyState, ErrorNote, PageHeader, Spinner } from '../../components/ui'
@@ -9,8 +10,21 @@ import { CONNECTORS } from '../../config/connectors'
 
 const CONNECTOR_NAME = (id: string) => CONNECTORS.find((c) => c.id === id)?.name ?? id
 
+/** Workspace tables that also use Trash. */
+const EXTRA: { kind: string; db: Collection<Row>; name: (r: Row) => string }[] = [
+  { kind: 'Task', db: tasksDb as unknown as Collection<Row>, name: (r) => String(r.title) },
+  { kind: 'Time entry', db: timeDb as unknown as Collection<Row>, name: (r) => `${r.member_email} · ${r.date} · ${r.minutes} min` },
+  { kind: 'Goal', db: goalsDb as unknown as Collection<Row>, name: (r) => String(r.metric) },
+  { kind: 'Backlink', db: backlinksDb, name: (r) => String(r.source_url) },
+  { kind: 'Content', db: contentDb, name: (r) => String(r.title) },
+  { kind: 'Social post', db: socialDb, name: (r) => String(r.content).slice(0, 60) },
+  { kind: 'Document', db: documentsDb, name: (r) => String(r.title) },
+  { kind: 'Keyword', db: keywordsDb, name: (r) => String(r.keyword) },
+  { kind: 'Client team member', db: clientMembersDb as unknown as Collection<Row>, name: (r) => String(r.member_email) },
+]
+
 interface TrashRow {
-  table: TrashTable
+  table: TrashTable | number
   id: string
   kind: string
   name: string
@@ -34,6 +48,12 @@ export default function TrashPage() {
       ...trash.connections.map((c) => ({ table: 'client_connections' as const, id: c.id, kind: 'Connection', name: `${CONNECTOR_NAME(c.connector_id)}: ${c.account_ref}`, detail: clientName(c.client_id), deletedAt: c.deleted_at ?? '', deletedBy: c.deleted_by ?? '' })),
       ...trash.agents.map((a) => ({ table: 'custom_agents' as const, id: a.id, kind: 'Agent', name: a.display_name, detail: a.role_title, deletedAt: a.deleted_at ?? '', deletedBy: a.deleted_by ?? '' })),
     ]
+    const extra = await Promise.all(EXTRA.map((x) => x.db.list(undefined, { deleted: true }).catch(() => [] as Row[])))
+    extra.forEach((list, i) => {
+      for (const r of list) {
+        rows.push({ table: i, id: r.id, kind: EXTRA[i].kind, name: EXTRA[i].name(r), detail: r.client_id ? clientName(String(r.client_id)) : '', deletedAt: String(r.deleted_at ?? ''), deletedBy: String(r.deleted_by ?? '') })
+      }
+    })
     return rows.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
   })
 
@@ -41,7 +61,8 @@ export default function TrashPage() {
     setError(null)
     setRestored(null)
     try {
-      await api.trash.restore(row.table, row.id)
+      if (typeof row.table === 'number') await EXTRA[row.table].db.restore(row.id)
+      else await api.trash.restore(row.table, row.id)
       await api.activity.log(user?.fullName ?? 'Team', `Restored ${row.kind.toLowerCase()} ${row.name} from Trash`)
       setRestored(`${row.kind} "${row.name}" is back.${row.table === 'custom_agents' ? ' Refresh the page to see it in Agents.' : ''}`)
       await reload()
@@ -54,7 +75,7 @@ export default function TrashPage() {
     <>
       <PageHeader
         title="Trash"
-        subtitle="Deleted clients, projects, locations, connections and agents stay here and can be restored. Nothing is lost."
+        subtitle="Everything deleted (clients, projects, tasks, time, goals, content, connections, agents…) stays here and can be restored. Nothing is lost."
       />
       {loading && <Spinner />}
       <ErrorNote message={loadError ?? error} />

@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bot, Building2, CheckCircle2, MapPin } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, Building2, CalendarClock, CheckCircle2, CheckSquare, Flag, Timer } from 'lucide-react'
+import { attendanceDb, tasksDb, team, timeDb } from '../../lib/collections'
+import { agencyFlags, isDueToday, isOverdue, loadWorkspace, today } from '../../lib/insights'
+import { formatMinutes } from '../../components/TimeEntryForm'
 import { api } from '../../lib/data'
 import { useAsync } from '../../lib/useAsync'
 import { useAuth } from '../../lib/auth'
@@ -11,13 +14,17 @@ export default function DashboardPage() {
   const { user } = useAuth()
   const { agents, nameOf } = useAgents()
   const { data, loading, error } = useAsync(async () => {
-    const [clients, tasks, locations, activity] = await Promise.all([
+    const [clients, tasks, activity, ws, work, att, members, time] = await Promise.all([
       api.clients.list(),
       api.tasks.list(),
-      api.locations.list(),
       api.activity.list(),
+      loadWorkspace(),
+      tasksDb.list(),
+      attendanceDb.list({ date: today() }).catch(() => []),
+      team.list().catch(() => []),
+      timeDb.list().catch(() => []),
     ])
-    return { clients, tasks, locations, activity }
+    return { clients, tasks, activity, flags: agencyFlags(ws), work, att, members, time }
   })
 
   if (loading) return <Spinner />
@@ -27,16 +34,26 @@ export default function DashboardPage() {
   const clientName = (id: string | null) => (id ? data.clients.find((c) => c.id === id)?.name ?? 'Client in Trash' : 'Agency-wide')
   const activeAgents = agents.filter((a) => a.status === 'active').length
 
+  const me = user?.email.toLowerCase()
+  const myToday = data.work.filter((t) => t.assignee_type === 'member' && t.assignee?.toLowerCase() === me && (isDueToday(t) || isOverdue(t)))
+  const weekStart = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) })()
+  const hoursWeek = data.time.filter((e) => e.date >= weekStart).reduce((s, e) => s + e.minutes, 0)
+  const activeMembers = data.members.filter((m) => m.is_active !== false).length
+
   const stats = [
     { label: 'Active clients', value: data.clients.filter((c) => c.status !== 'paused').length, icon: Building2, to: '/clients' },
-    { label: 'Locations', value: data.locations.length, icon: MapPin, to: '/clients' },
+    { label: 'Overdue tasks', value: data.work.filter(isOverdue).length, icon: AlertTriangle, to: '/tasks' },
+    { label: 'Flags', value: data.flags.length, icon: Flag, to: '/flags' },
     { label: 'Waiting for approval', value: pending.length, icon: CheckCircle2, to: '/approvals' },
+    { label: 'My tasks due', value: myToday.length, icon: CheckSquare, to: '/tasks' },
+    { label: 'Checked in today', value: `${data.att.length} / ${activeMembers}`, icon: CalendarClock, to: '/attendance' },
+    { label: 'Team hours this week', value: formatMinutes(hoursWeek), icon: Timer, to: '/timesheet' },
     { label: 'Active agents', value: `${activeAgents} / ${agents.length}`, icon: Bot, to: '/agents' },
   ]
 
   return (
     <>
-      <PageHeader title={`Welcome back, ${user?.fullName.split(' ')[0] ?? ''}`} subtitle="Here is what your agents are working on." />
+      <PageHeader title={`Welcome back, ${user?.fullName.split(' ')[0] ?? ''}`} subtitle="Your team and AI agents at a glance." />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
